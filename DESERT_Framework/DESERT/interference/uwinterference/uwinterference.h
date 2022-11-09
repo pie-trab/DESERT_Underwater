@@ -41,7 +41,9 @@
 
 #include <interference_miv.h>
 #include <list>
+#include <iostream>
 #include <scheduler.h>
+#include <vector>
 #include <assert.h>
 #include <cmath>
 
@@ -72,7 +74,7 @@ public:
 
 	/**
 	 * Constructor of the class ListNode
-	 * @param t time
+	 * @param t time when packet is added in the list, time at reception
 	 * @param sum_pw sum of the rx power in the node at the given time
 	 * @param ctrl  control packet counter
 	 * @param data data packet counter
@@ -106,6 +108,17 @@ public:
 		power = pw;
 		type = tp;
 	}
+	/**
+	 * Constructor of the class EndInterfEvent for OFDM 
+	 * @param pw Received power of the current packet
+	 * @param type type of the packet (DATA or CTRL)
+	 */
+
+	EndInterfEvent(double pw, PKT_TYPE tp, const std::vector<double>& carPwr): carrier_power(carPwr)
+	{
+		power = pw;
+		type = tp;
+	}
 
 	/**
 	 * Destructor of the class EndInterfEvent
@@ -115,6 +128,7 @@ public:
 	}
 	double power;
 	PKT_TYPE type;
+	std::vector<double> carrier_power;
 };
 
 class uwinterference;
