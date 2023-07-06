@@ -39,20 +39,38 @@
 
 #include <tclcl.h>
 #include "uwsc-clmsg.h"
+#include "uwsc-tracker-follower-packet.h"
 
 extern EmbeddedTcl Uwswarm_controlTclCode;
+
+packet_t PT_UWSCFTRACKER;
 
 ClMessage_t CLMSG_MC2CTR_SETPOS;
 ClMessage_t CLMSG_MC2CTR_SETSTATUS;
 ClMessage_t CLMSG_CTR2MC_GETPOS;
 ClMessage_t CLMSG_TRACK2MC_TRACKPOS;
+ClMessage_t CLMSG_TRACK2MC_GETSTATUS;
+
+/**
+ * Adds the header for <i>hdr_uwTRACK</i> packets in ns2.
+ */
+static class UwSCFTrackPktClass : public PacketHeaderClass {
+public:
+
+    UwSCFTrackPktClass() : PacketHeaderClass("PacketHeader/UWSCFTRACK", sizeof (hdr_uwSCFTracker)) {
+        this->bind();
+        bind_offset(&hdr_uwSCFTracker::offset_);
+    }
+} class_uwSCFTRACK_pkt;
 
 extern "C" int 
 Uwswarm_control_Init() {
+    PT_UWSCFTRACKER = p_info::addPacket("UWSCFTRACK");
 	CLMSG_MC2CTR_SETPOS = ClMessage::addClMessage();
 	CLMSG_MC2CTR_SETSTATUS = ClMessage::addClMessage();
 	CLMSG_CTR2MC_GETPOS = ClMessage::addClMessage();
 	CLMSG_TRACK2MC_TRACKPOS = ClMessage::addClMessage();
+	CLMSG_TRACK2MC_GETSTATUS = ClMessage::addClMessage();
 	Uwswarm_controlTclCode.load();
 	return 0;
 }

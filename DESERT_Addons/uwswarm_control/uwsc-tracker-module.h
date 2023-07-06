@@ -38,11 +38,12 @@
 #ifndef UWSCTRACK_MODULE_H
 #define UWSCTRACK_MODULE_H
 #include <uwtracker-module.h>
+#include <uwsc-tracker-follower-packet.h>
 #include "uwsc-clmsg.h"
 
 
 /**
-* UwSCTrackerModule class adds to the UwSCTrackerModule class the possibility
+* UwSCTrackerModule class adds to the UwTrackerModule class the possibility
 * to send cross layer messages.
 */
 class UwSCTrackerModule : public UwTrackerModule {
@@ -77,7 +78,6 @@ public:
 	virtual void recv(Packet*);
 
 protected:
-	Position* mine_position;	/**< Id of the Mission Coordinator module. */
 	int leader_id;				/** Id of the Tracker leader. */
 };
 
