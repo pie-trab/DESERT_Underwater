@@ -10,23 +10,23 @@
 # 2. Redistributions in binary form must reproduce the above copyright
 #    notice, this list of conditions and the following disclaimer in the
 #    documentation and/or other materials provided with the distribution.
-# 3. Neither the name of the University of Padova (SIGNET lab) nor the 
-#    names of its contributors may be used to endorse or promote products 
+# 3. Neither the name of the University of Padova (SIGNET lab) nor the
+#    names of its contributors may be used to endorse or promote products
 #    derived from this software without specific prior written permission.
 #
-# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS 
-# "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED 
-# TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR 
-# PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR 
-# CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, 
-# EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, 
-# PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; 
-# OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, 
-# WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR 
-# OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF 
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+# "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+# TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+# PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+# CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+# EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+# PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS;
+# OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+# WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+# OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 # ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #
-# This script is used to test UW-OPTICAL-Propagation and UW-OPTICAL-PHY with 
+# This script is used to test UW-OPTICAL-Propagation and UW-OPTICAL-PHY with
 # addition of ambient light noise provided by Hydrolight LUT.
 # There are 2 nodes that can transmit each other packets in a point 2 point
 # netwerk with a CBR (Constant Bit Rate) Application Module
@@ -51,9 +51,9 @@
 #   +-------------------------+
 #   |  2. UW/CSMA_ALOHA       |
 #   +-------------------------+
-#   |1.UW/UWOPTICALBEAMPATTERN| 
+#   |1.UW/UWOPTICALBEAMPATTERN|
 #   +-------------------------+
-#           |         |    
+#           |         |
 #   +-------------------------+
 #   |   UW/Optical/Channel    |
 #   +-------------------------+
@@ -96,7 +96,7 @@ $ns use-Miracle
 ##################
 set opt(nn)                 2.0 ;# Number of Nodes
 set opt(pktsize)            125  ;# Pkt sike in byte
-set opt(starttime)          1	
+set opt(starttime)          1
 set opt(stoptime)           1000
 set opt(txduration)         [expr $opt(stoptime) - $opt(starttime)] ;# Duration of the simulation
 set opt(ack_mode)           "setNoAckMode"
@@ -125,38 +125,38 @@ set opt(pktsize)	125
 set opt(rngstream)	1
 
 if {$opt(bash_parameters)} {
-	if {$argc != 3} {
-		puts "The script requires three inputs:"
-		puts "- the first for the rngstream"
-		puts "- the second one is for the Poisson CBR period"
-		puts "- the third one is the cbr packet size (byte);"
-		puts "example: ns test_uw_csma_aloha_simple.tcl 1 60 125"
-		puts "If you want to leave the default values, please set to 0"
-		puts "the value opt(bash_parameters) in the tcl script"
-		puts "Please try again."
-		return
-	} else {
-		set opt(rngstream)    [lindex $argv 0]
-		set opt(cbr_period) [lindex $argv 1]
-		set opt(pktsize)    [lindex $argv 2]
-	}
+    if {$argc != 3} {
+        puts "The script requires three inputs:"
+        puts "- the first for the rngstream"
+        puts "- the second one is for the Poisson CBR period"
+        puts "- the third one is the cbr packet size (byte);"
+        puts "example: ns test_uw_csma_aloha_simple.tcl 1 60 125"
+        puts "If you want to leave the default values, please set to 0"
+        puts "the value opt(bash_parameters) in the tcl script"
+        puts "Please try again."
+        return
+    } else {
+        set opt(rngstream)    [lindex $argv 0]
+        set opt(cbr_period) [lindex $argv 1]
+        set opt(pktsize)    [lindex $argv 2]
+    }
 }
 
 global defaultRNG
 for {set k 0} {$k < $opt(rngstream)} {incr k} {
-	$defaultRNG next-substream
+    $defaultRNG next-substream
 }
 
 if {$opt(trace_files)} {
-	set opt(tracefilename) "./test_uwcsmaaloha_simple.tr"
-	set opt(tracefile) [open $opt(tracefilename) w]
-	set opt(cltracefilename) "./test_uwcsmaaloha_simple.cltr"
-	set opt(cltracefile) [open $opt(tracefilename) w]
+    set opt(tracefilename) "./test_uwcsmaaloha_simple.tr"
+    set opt(tracefile) [open $opt(tracefilename) w]
+    set opt(cltracefilename) "./test_uwcsmaaloha_simple.cltr"
+    set opt(cltracefile) [open $opt(tracefilename) w]
 } else {
-	set opt(tracefilename) "/dev/null"
-	set opt(tracefile) [open $opt(tracefilename) w]
-	set opt(cltracefilename) "/dev/null"
-	set opt(cltracefile) [open $opt(cltracefilename) w]
+    set opt(tracefilename) "/dev/null"
+    set opt(tracefile) [open $opt(tracefilename) w]
+    set opt(cltracefilename) "/dev/null"
+    set opt(cltracefile) [open $opt(cltracefilename) w]
 }
 
 
@@ -207,33 +207,33 @@ proc createNode { id } {
 
     global channel ns cbr position node udp portnum ipr ipif
     global opt mll mac propagation data_mask phy
-    
-    set node($id) [$ns create-M_Node $opt(tracefile) $opt(cltracefile)] 
-	for {set cnt 0} {$cnt < $opt(nn)} {incr cnt} {
-		set cbr($id,$cnt)  [new Module/UW/CBR] 
-		
-	}
+
+    set node($id) [$ns create-M_Node $opt(tracefile) $opt(cltracefile)]
+    for {set cnt 0} {$cnt < $opt(nn)} {incr cnt} {
+        set cbr($id,$cnt)  [new Module/UW/CBR]
+
+    }
     set udp($id)  [new Module/UW/UDP]
     set ipr($id)  [new Module/UW/StaticRouting]
     set ipif($id) [new Module/UW/IP]
-    set mll($id)  [new Module/UW/MLL] 
-    set mac($id)  [new Module/UW/CSMA_ALOHA] 
+    set mll($id)  [new Module/UW/MLL]
+    set mac($id)  [new Module/UW/CSMA_ALOHA]
     set phy($id)  [new Module/UW/UWOPTICALBEAMPATTERN]
-	
-	for {set cnt 0} {$cnt < $opt(nn)} {incr cnt} {
-		$node($id) addModule 7 $cbr($id,$cnt)   1  "CBR"
-	}
+
+    for {set cnt 0} {$cnt < $opt(nn)} {incr cnt} {
+        $node($id) addModule 7 $cbr($id,$cnt)   1  "CBR"
+    }
     $node($id) addModule 6 $udp($id)   1  "UDP"
     $node($id) addModule 5 $ipr($id)   1  "IPR"
-    $node($id) addModule 4 $ipif($id)  1  "IPF"   
+    $node($id) addModule 4 $ipif($id)  1  "IPF"
     $node($id) addModule 3 $mll($id)   1  "MLL"
     $node($id) addModule 2 $mac($id)   1  "MAC"
     $node($id) addModule 1 $phy($id)   1  "PHY"
 
-	for {set cnt 0} {$cnt < $opt(nn)} {incr cnt} {
-		$node($id) setConnection $cbr($id,$cnt)   $udp($id)   1
-		set portnum($id,$cnt) [$udp($id) assignPort $cbr($id,$cnt) ]
-	}
+    for {set cnt 0} {$cnt < $opt(nn)} {incr cnt} {
+        $node($id) setConnection $cbr($id,$cnt)   $udp($id)   1
+        set portnum($id,$cnt) [$udp($id) assignPort $cbr($id,$cnt) ]
+    }
     $node($id) setConnection $udp($id)   $ipr($id)   1
     $node($id) setConnection $ipr($id)   $ipif($id)  1
     $node($id) setConnection $ipif($id)  $mll($id)   1
@@ -264,15 +264,15 @@ proc createNode { id } {
     }
 
     $ipif($id) addr [expr $id +1]
-    
+
     set position($id) [new "Position/BM"]
     $node($id) addPosition $position($id)
-    
+
     #Setup positions
     $position($id) setX_ [expr $id*0]
     $position($id) setY_ [expr $id*0]
     $position($id) setZ_ [expr -5 - $id*100]
-    
+
     $mac($id) $opt(ack_mode)
     $mac($id) initialize
 }
@@ -290,7 +290,7 @@ for {set id 0} {$id < $opt(nn)} {incr id}  {
 # Inter-node module connection #
 ################################
 proc connectNodes {id1 des1} {
-    global ipif ipr portnum cbr cbr_sink ipif_sink portnum_sink ipr_sink opt 
+    global ipif ipr portnum cbr cbr_sink ipif_sink portnum_sink ipr_sink opt
 
     $cbr($id1,$des1) set destAddr_ [$ipif($des1) addr]
     $cbr($id1,$des1) set destPort_ $portnum($des1,$id1)
@@ -300,9 +300,9 @@ proc connectNodes {id1 des1} {
 # Setup Flows   #
 #################
 for {set id1 0} {$id1 < $opt(nn)} {incr id1}  {
-	for {set id2 0} {$id2 < $opt(nn)} {incr id2}  {
-		connectNodes $id1 $id2
-	}
+    for {set id2 0} {$id2 < $opt(nn)} {incr id2}  {
+        connectNodes $id1 $id2
+    }
 }
 
 ###################
@@ -311,7 +311,7 @@ for {set id1 0} {$id1 < $opt(nn)} {incr id1}  {
 for {set id1 0} {$id1 < $opt(nn)} {incr id1}  {
     for {set id2 0} {$id2 < $opt(nn)} {incr id2}  {
       $mll($id1) addentry [$ipif($id2) addr] [$mac($id2) addr]
-	}
+    }
 }
 
 
@@ -320,9 +320,9 @@ for {set id1 0} {$id1 < $opt(nn)} {incr id1}  {
 # Routing tables #
 ##################
 for {set id1 0} {$id1 < $opt(nn)} {incr id1}  {
-	for {set id2 0} {$id2 < $opt(nn)} {incr id2}  {
-		$ipr($id2) addRoute [$ipif($id1) addr] [$ipif($id1) addr]
-	}
+    for {set id2 0} {$id2 < $opt(nn)} {incr id2}  {
+        $ipr($id2) addRoute [$ipif($id1) addr] [$ipif($id1) addr]
+    }
 }
 
 
@@ -333,12 +333,12 @@ for {set id1 0} {$id1 < $opt(nn)} {incr id1}  {
 #####################
 # Set here the timers to start and/or stop the timers
 for {set id1 0} {$id1 < $opt(nn)} {incr id1}  {
-	for {set id2 0} {$id2 < $opt(nn)} {incr id2} {
-		if {$id1 != $id2} {
-			$ns at $opt(starttime)    "$cbr($id1,$id2) start"
-			$ns at $opt(stoptime)     "$cbr($id1,$id2) stop"
-		}
-	}
+    for {set id2 0} {$id2 < $opt(nn)} {incr id2} {
+        if {$id1 != $id2} {
+            $ns at $opt(starttime)    "$cbr($id1,$id2) start"
+            $ns at $opt(stoptime)     "$cbr($id1,$id2) stop"
+        }
+    }
 }
 
 # TO CHANGE LUT AT A CERTAIN MOMENT
@@ -368,43 +368,43 @@ proc finish {} {
     }
     set sum_cbr_throughput     0
     set sum_cbr_sent_pkts      0.0
-    set sum_cbr_rcv_pkts       0.0    
+    set sum_cbr_rcv_pkts       0.0
 
     for {set i 0} {$i < $opt(nn)} {incr i}  {
-		for {set j 0} {$j < $opt(nn)} {incr j} {
-			set cbr_throughput           [$cbr($i,$j) getthr]
-			if {$i != $j} {
-				set cbr_sent_pkts        [$cbr($i,$j) getsentpkts]
-				set cbr_rcv_pkts           [$cbr($i,$j) getrecvpkts]
+        for {set j 0} {$j < $opt(nn)} {incr j} {
+            set cbr_throughput           [$cbr($i,$j) getthr]
+            if {$i != $j} {
+                set cbr_sent_pkts        [$cbr($i,$j) getsentpkts]
+                set cbr_rcv_pkts           [$cbr($i,$j) getrecvpkts]
                 puts "Sent Packets             : $cbr_sent_pkts"
                 puts "Received Packets         : $cbr_rcv_pkts"
-			}
-		}
+            }
+        }
         set sum_cbr_throughput [expr $sum_cbr_throughput + $cbr_throughput]
         set sum_cbr_sent_pkts [expr $sum_cbr_sent_pkts + $cbr_sent_pkts]
         set sum_cbr_rcv_pkts  [expr $sum_cbr_rcv_pkts + $cbr_rcv_pkts]
     }
-        
-    
+
+
     if ($opt(verbose)) {
         puts "Mean Throughput          : [expr ($sum_cbr_throughput/(($opt(nn))*($opt(nn)-1)))]"
         puts "Sent Packets             : $sum_cbr_sent_pkts"
         puts "Received Packets         : $sum_cbr_rcv_pkts"
     }
-    
+
     $ns flush-trace
     close $opt(tracefile)
 }
 
 
 ###################
-# start simulation
+# start simulatio
 ###################
 if ($opt(verbose)) {
     puts "\nStarting Simulation\n"
 }
 
 
-$ns at [expr $opt(stoptime) + 250.0]  "finish; $ns halt" 
+$ns at [expr $opt(stoptime) + 250.0]  "finish; $ns halt"
 
 $ns run
