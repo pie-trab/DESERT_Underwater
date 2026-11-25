@@ -1,10 +1,11 @@
 # Acoustic vs. multi-hop optical benchmark
 
-Three generations of the same study live here. `original/` is the first
+Four generations of the same study live here. `original/` is the first
 notebook-driven workflow; `v2/` is the consolidated, script-driven study;
-`v3/` is a simulation-only variant with dual-modem optical relay nodes.
-They are kept separate on purpose: the models, Tcl scripts and outputs are
-not interchangeable.
+`v3/` is a simulation-only variant with dual-modem optical relay nodes;
+`v4/` is the 1D always-on, 1 km-max study with the four paper sweeps and
+ready-to-view result images. They are kept separate on purpose: the models,
+Tcl scripts and outputs are not interchangeable.
 
 ```
 Optical/
@@ -24,9 +25,15 @@ Optical/
 │   ├── paper/                 Typst manuscript, figures, tables
 │   ├── docs/EXPERIMENT.md     method, results, limitations
 │   └── README.md
-└── v3/                        dual-modem optical relay nodes
-    ├── simulation/            distance/load/turbidity/energy stages
-    ├── docs/DESIGN.md         node model, rationale, limitations
+├── v3/                        dual-modem optical relay nodes
+│   ├── simulation/            distance/load/turbidity/energy stages
+│   ├── docs/DESIGN.md         node model, rationale, limitations
+│   └── README.md
+└── v4/                        1D always-on, max 1 km, four paper sweeps
+    ├── simulation/            run.py, core.py, sweeps.py, figures.py
+    ├── data/                  derived CSV data
+    ├── figures/               result PNGs
+    ├── docs/METHOD.md         equations, stack, limitations
     └── README.md
 ```
 
@@ -99,11 +106,29 @@ $ python3 simulation/run.py energy
 $ PYTHON=python3 simulation/check.sh
 ```
 
+## v4/
+
+`v4/` is the compact 1D always-on study: distances up to 1 km, four water
+profiles, a single acoustic hop versus an `N`-hop dual-head optical chain
+with `2N` modems, and the four paper sweeps (distance/turbidity, load/energy,
+hop-count/sway, packet-size/distance). It writes six PNGs to `v4/figures/`.
+
+```console
+$ cd v4
+$ python3 simulation/run.py all
+$ python3 simulation/check.py
+```
+
+The stock DESERT optical channel has no native angular-sway input and no
+energy/sleep module. The sway sweep is an explicit geometric model, and
+energy is computed from MAC TX counts with the configured power table; see
+`v4/README.md` and `v4/docs/METHOD.md` for the exact scope.
+
 ## Notes
 
 - The `.md` reports under `original/reports/` are deliberately excluded in
   `.git/info/exclude` and are never pushed.
 - Everything below `original/results/` is excluded as well; the tracked PNG
   sets there were committed before the reorganization.
-- The two Tcl generations expect different argument lists and different
-  metrics blocks. Do not mix their runners and scripts.
+- The Tcl generations expect different argument lists and different metrics
+  blocks. Do not mix their runners and scripts.
