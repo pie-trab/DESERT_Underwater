@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2019 Regents of the SIGNET lab, University of Padova.
+// Copyright (c) 2026 Regents of the SIGNET lab, University of Padova.
 // All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
@@ -26,8 +26,8 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-#include "uwlumaxuvmodem.h"
 #include "phymac-clmsg.h"
+#include "uwlumaxuvmodem.h"
 #include "uwmodem.h"
 #include "uwsocket.h"
 
@@ -36,6 +36,27 @@
 
 const std::chrono::milliseconds UwLumaXUVModem::MODEM_TIMEOUT =
 		std::chrono::milliseconds(3000);
+
+/**
+ * Class to create the Otcl shadow object for an object of the class
+ * UwLumaXUVModem.
+ */
+static class UwLumaXUVModem_TclClass : public TclClass
+{
+
+public:
+	UwLumaXUVModem_TclClass()
+		: TclClass("Module/UW/UwModem/LumaXUV")
+	{
+	}
+
+	TclObject *
+	create(int args, const char *const *argv)
+	{
+		return (new UwLumaXUVModem());
+	}
+
+} class_lumaxuvmodem;
 
 UwLumaXUVModem::UwLumaXUVModem()
 	: UwModem()
@@ -55,15 +76,16 @@ UwLumaXUVModem::UwLumaXUVModem()
 	, data_address("")
 	, signal_buffer()
 	, signal_tag("DRIVER")
-	, premodulation(0)
 {
 	send_conn->setUDP();
 	send_conn->setMulticast();
 
 	recv_conn->setUDP();
 	recv_conn->setMulticast();
-	// this set recv_conn in reception mode (server receives data)
+	// sets recv_conn in reception mode (server receives data)
 	recv_conn->setServer();
+
+	curl_global_init(CURL_GLOBAL_ALL);
 
 	data_buffer.clear();
 }
@@ -122,12 +144,16 @@ UwLumaXUVModem::command(int argc, const char *const *argv)
 {
 	if (argc == 3) {
 		if (!strcmp(argv[1], "setModemAddress")) {
+			if (!UwSocket::isValidAddress(argv[2]))
+				return TCL_ERROR;
 			modem_address = argv[2];
 			return TCL_OK;
 		}
 		// local network interface address that the modem will send multicast
 		// messages to
 		if (!strcmp(argv[1], "setLocalAddress")) {
+			if (!UwSocket::isValidAddress(argv[2]))
+				return TCL_ERROR;
 			data_address = argv[2];
 			return TCL_OK;
 		}
@@ -136,130 +162,116 @@ UwLumaXUVModem::command(int argc, const char *const *argv)
 					recv_conn->setMulticastAddress(argv[2])) {
 				return TCL_OK;
 			}
+			return TCL_ERROR;
 		}
 		// modem settings
 		if (!strcmp(argv[1], "start_state")) {
 			if (std::stoi(argv[2]) == 0 || std::stoi(argv[2]) == 1) {
 				configure("parameters", "start_state", argv[2]);
 				return TCL_OK;
-			} else {
-				return TCL_ERROR;
 			}
+			return TCL_ERROR;
 		}
 		if (!strcmp(argv[1], "optical_speed")) {
-			if (std::stoi(argv[2]) == 1 && std::stoi(argv[2]) == 4 &&
-					std::stoi(argv[2]) == 6 && std::stoi(argv[2]) == 8 &&
+			if (std::stoi(argv[2]) == 1 || std::stoi(argv[2]) == 4 ||
+					std::stoi(argv[2]) == 6 || std::stoi(argv[2]) == 8 ||
 					std::stoi(argv[2]) == 10) {
 				configure("parameters", "optical_speed", argv[2]);
 				return TCL_OK;
-			} else {
-
-				return TCL_ERROR;
 			}
+
+			return TCL_ERROR;
 		}
 		if (!strcmp(argv[1], "nb_led")) {
 			if (std::stoi(argv[2]) >= 1 && std::stoi(argv[2]) <= 5) {
 				configure("parameters", "nb_led", argv[2]);
 				return TCL_OK;
-			} else {
-				return TCL_ERROR;
 			}
+			return TCL_ERROR;
 		}
 		if (!strcmp(argv[1], "encoding")) {
 			if (std::stoi(argv[2]) == 0 || std::stoi(argv[2]) == 1) {
 				configure("parameters", "encoding", argv[2]);
 				return TCL_OK;
-			} else {
-				return TCL_ERROR;
 			}
+			return TCL_ERROR;
 		}
 		if (!strcmp(argv[1], "led_tx_pwr_normal")) {
 			if (std::stoi(argv[2]) >= 0 && std::stoi(argv[2]) <= 100) {
 				configure("parameters", "led_tx_pwr_normal", argv[2]);
 				return TCL_OK;
-			} else {
-				return TCL_ERROR;
 			}
+			return TCL_ERROR;
 		}
 		if (!strcmp(argv[1], "led_tx_pwr_cooldown")) {
 			if (std::stoi(argv[2]) >= 0 && std::stoi(argv[2]) <= 100) {
 				configure("parameters", "led_tx_pwr_cooldown", argv[2]);
 				return TCL_OK;
-			} else {
-				return TCL_ERROR;
 			}
+			return TCL_ERROR;
 		}
 		if (!strcmp(argv[1], "auto_gain_control")) {
 			if (std::stoi(argv[2]) == 0 || std::stoi(argv[2]) == 1) {
 				configure("parameters", "auto_gain_control", argv[2]);
 				return TCL_OK;
-			} else {
-				return TCL_ERROR;
 			}
+			return TCL_ERROR;
 		}
 		if (!strcmp(argv[1], "manual_gain")) {
 			if (std::stoi(argv[2]) >= 0 && std::stoi(argv[2]) <= 4000) {
 				configure("parameters", "manual_gain", argv[2]);
 				return TCL_OK;
-			} else {
-				return TCL_ERROR;
 			}
+			return TCL_ERROR;
 		}
 		if (!strcmp(argv[1], "nb_receivers")) {
 			if (std::stoi(argv[2]) >= 1 && std::stoi(argv[2]) <= 4) {
 				configure("parameters", "nb_receivers", argv[2]);
 				return TCL_OK;
-			} else {
-				return TCL_ERROR;
 			}
+			return TCL_ERROR;
 		}
 		if (!strcmp(argv[1], "agc_amplitude_adjusti")) {
 			if (std::stoi(argv[2]) >= 0 && std::stoi(argv[2]) <= 4000) {
 				configure("parameters", "agc_amplitude_adjusti", argv[2]);
 				return TCL_OK;
-			} else {
-				return TCL_ERROR;
 			}
+			return TCL_ERROR;
 		}
 		if (!strcmp(argv[1], "keep_alive_pkt")) {
 			if (std::stoi(argv[2]) == 0 || std::stoi(argv[2]) == 1) {
 				configure("parameters", "keep_alive_pkt", argv[2]);
 				return TCL_OK;
-			} else {
-				return TCL_ERROR;
 			}
+			return TCL_ERROR;
 		}
 		if (!strcmp(argv[1], "autogain_speed")) {
-			if (std::stoi(argv[2]) >= 0 || std::stoi(argv[2]) <= 2) {
+			if (std::stoi(argv[2]) >= 0 && std::stoi(argv[2]) <= 2) {
 				configure("parameters", "autogain_speed", argv[2]);
 				return TCL_OK;
-			} else {
-				return TCL_ERROR;
 			}
+			return TCL_ERROR;
 		}
 		if (!strcmp(argv[1], "signal_filtering_type")) {
-			if (std::stoi(argv[2]) >= 0 || std::stoi(argv[2]) <= 3) {
+			if (std::stoi(argv[2]) >= 0 && std::stoi(argv[2]) <= 3) {
 				configure("parameters", "signal_filtering_type", argv[2]);
 				return TCL_OK;
-			} else {
-				return TCL_ERROR;
 			}
+			return TCL_ERROR;
 		}
 		if (!strcmp(argv[1], "auto_power")) {
 			if (std::stoi(argv[2]) == 0 || std::stoi(argv[2]) == 1) {
 				configure("parameters", "auto_power", argv[2]);
 				return TCL_OK;
-			} else {
-				return TCL_ERROR;
 			}
+			return TCL_ERROR;
 		}
 		if (!strcmp(argv[1], "auto_speed")) {
 			if (std::stoi(argv[2]) == 0 || std::stoi(argv[2]) == 1) {
 				configure("parameters", "auto_speed", argv[2]);
 				return TCL_OK;
-			} else {
-				return TCL_ERROR;
 			}
+			return TCL_ERROR;
 		}
 	}
 	return UwModem::command(argc, argv);
@@ -275,20 +287,23 @@ double
 UwLumaXUVModem::getTxDuration(Packet *p)
 {
 	hdr_uwal *uwalh = HDR_UWAL(p);
-	double tx_duration = -1;
 
-	// With Flexframe modulation, the TX duration obtained
-	// dividing the number of samples written by the sampling frequency
-	// (192 kHz by default).
-	// It can be written as a linear function of the packet size:
-	// tx_duration = a + b * pkt_size
-	// The two constants a = 0.560833333 [s] and b = 0.013333333 [s]
-	// are obtained by interpolating the TX duration values obtained
-	// with the smallest and biggest packet size possible.
-	tx_duration = 0.560833333 + 0.013333333 * (uwalh->binPktLength());
+	std::string optical_speed_mbps = getParameter("status", "optical_speed");
 
-	if (premodulation)
-		tx_duration += 0.1;
+	// defaults the optical speed to 1Mbit/s on error
+	if (optical_speed_mbps == "") {
+		printOnLog(UwModem::LogLevel::ERROR,
+				"UWLUMAXUVMODEM",
+				"couldn'r retrieve param 'optical_speed', defaulting to "
+				"1Mbit/s.");
+		optical_speed_mbps = "1";
+	}
+
+	// Convert Mbit/s to bit/s
+	double data_rate_bps = std::stod(optical_speed_mbps) * 1000000.0;
+
+	// tx_duration = (Packet size in bits) / (Data rate in bits per second)
+	double tx_duration = (uwalh->binPktLength() * 8.0) / data_rate_bps;
 
 	return tx_duration;
 }
@@ -333,8 +348,8 @@ WriteCallback(void *contents, size_t size, size_t nmemb, void *userp)
 }
 
 bool
-UwLumaXUVModem::configure(
-		std::string endpoint, std::string param_name, std::string param_value)
+UwLumaXUVModem::configure(const std::string &endpoint,
+		const std::string &param_name, const std::string &param_value)
 {
 	int value = 0;
 
@@ -345,12 +360,9 @@ UwLumaXUVModem::configure(
 				"UWLUMAXUVMODEM",
 				"invalid value for parameter '" + param_name +
 						"': " + param_value);
-		return false; // Changed from -1 to false to match the bool return type
+		return false;
 	}
 
-	// Initialize libcurl (Note: in a multi-threaded app, curl_global_init is
-	// best called once globally at startup)
-	curl_global_init(CURL_GLOBAL_ALL);
 	CURL *curl = curl_easy_init();
 
 	if (curl) {
@@ -379,7 +391,6 @@ UwLumaXUVModem::configure(
 					"the address or the modem state. Error: " +
 							std::string(curl_easy_strerror(res)));
 			curl_easy_cleanup(curl);
-			curl_global_cleanup();
 			return false;
 		}
 
@@ -393,7 +404,7 @@ UwLumaXUVModem::configure(
 							"' specified. Check the LumaXUV manual for more "
 							"informations.");
 			curl_easy_cleanup(curl);
-			return false; // Ritorna errore se il parametro non esiste
+			return false; // returns an error if parameter does not exist
 		}
 
 		// CHECK 2: Check if the parameter is already set to the desired value
@@ -413,9 +424,6 @@ UwLumaXUVModem::configure(
 		// 2. PERFORM POST REQUEST (If payload did not match)
 		// ---------------------------------------------------------
 		std::string json_data = "{\"" + param_name + "\":" + param_value + "}";
-		// printOnLog(UwModem::LogLevel::DEBUG,
-		// 		"UWLUMAXUVMODEM",
-		// 		"json_data: " + json_data);
 
 		// Reset the write function so we don't accidentally append the POST
 		// response to our GET string
@@ -452,9 +460,70 @@ UwLumaXUVModem::configure(
 		curl_easy_cleanup(curl);
 	}
 
-	curl_global_cleanup();
-
 	return true;
+}
+
+std::string
+UwLumaXUVModem::getParameter(
+		const std::string &endpoint, const std::string &param_name)
+{
+	CURL *curl = curl_easy_init();
+
+	// Default return value indicating an error or unfound parameter
+	std::string result = "";
+
+	if (curl) {
+		// Construct the URL dynamically based on the requested endpoint (e.g.,
+		// "status", "general_info", "parameters")
+		std::string url = "http://" + std::string(modem_address) + "/api/" +
+				endpoint + ".json";
+		std::string get_response;
+
+		curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+		curl_easy_setopt(curl, CURLOPT_HTTPGET, 1L);
+		curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCallback);
+		curl_easy_setopt(curl, CURLOPT_WRITEDATA, &get_response);
+
+		CURLcode res = curl_easy_perform(curl);
+
+		if (res == CURLE_OK) {
+			// Regex to capture the value associated with the param_name.
+			// This pattern handles:
+			// 1. Optional spaces around the colon.
+			// 2. Both unquoted numbers (e.g., "temperature": 40.3125) and
+			// quoted strings (e.g., "sha_version": "d16db17").
+			// 3. Captures all characters up to the next comma, closing brace,
+			// or whitespace.
+			std::regex value_pattern(
+					"\"" + param_name + "\"\\s*:\\s*\"?([^\",}\\s]+)\"?");
+			std::smatch match;
+
+			if (std::regex_search(get_response, match, value_pattern)) {
+				if (match.size() > 1) {
+					result = match[1].str();
+					printOnLog(UwModem::LogLevel::DEBUG,
+							"UWLUMAXUVMODEM",
+							"Parameter '" + param_name + "' retrieved from " +
+									endpoint + ": " + result);
+				}
+			} else {
+				printOnLog(UwModem::LogLevel::ERROR,
+						"UWLUMAXUVMODEM",
+						"Parameter '" + param_name + "' not found in " +
+								endpoint + ".json response.");
+			}
+		} else {
+			printOnLog(UwModem::LogLevel::ERROR,
+					"UWLUMAXUVMODEM",
+					"GET request to " + endpoint + ".json failed: " +
+							std::string(curl_easy_strerror(res)));
+		}
+
+		curl_easy_cleanup(curl);
+	}
+
+	curl_global_cleanup();
+	return result;
 }
 
 void
@@ -467,22 +536,21 @@ UwLumaXUVModem::start()
 				"SENDING_SOCKET_FAILED_TO_OPEN_WITH_ADDRESS:" + data_address;
 		printOnLog(LogLevel::ERROR, "LUMAXUVMODEM", err_msg);
 		return;
-	} else {
-		printOnLog(LogLevel::INFO,
-				"LUMAXUVMODEM",
-				"SENDING_SOCKET_CONNECTION_ESTABLISHED:" + data_address);
 	}
+	printOnLog(LogLevel::INFO,
+			"LUMAXUVMODEM",
+			"SENDING_SOCKET_CONNECTION_ESTABLISHED:" + data_address);
 
 	if (!recv_conn->openConnection(data_address)) {
 		std::string err_msg =
 				"RECEIVING_SOCKET_FAILED_TO_OPEN_WITH_ADDRESS:" + data_address;
 		printOnLog(LogLevel::ERROR, "LUMAXUVMODEM", err_msg);
 		return;
-	} else {
-		printOnLog(LogLevel::INFO,
-				"LUMAXUVMODEM",
-				"RECEIVING_SOCKET_CONNECTION_ESTABLISHED:" + data_address);
 	}
+	printOnLog(LogLevel::INFO,
+			"LUMAXUVMODEM",
+			"RECEIVING_SOCKET_CONNECTION_ESTABLISHED:" + data_address);
+
 	// set flags to true so loops can start
 	receiving.store(true);
 	transmitting.store(true);
@@ -516,6 +584,8 @@ UwLumaXUVModem::stop()
 		printOnLog(LogLevel::ERROR,
 				"LUMAXUVMODEM",
 				"RECEIVING_SOCKET_CONNECTION_UNABLE_TO_CLOSE");
+
+	curl_global_cleanup();
 
 	if (sig_thread.joinable())
 		sig_thread.join();
@@ -623,8 +693,7 @@ UwLumaXUVModem::startTx(Packet *p)
 		status = ModemState::TRANSMITTING;
 		state_lock.unlock();
 
-		int temp{0};
-		if ((temp = send_conn->writeToDevice(payload)) < 0) {
+		if ((send_conn->writeToDevice(payload)) < 0) {
 			printOnLog(LogLevel::ERROR,
 					"LUMAXUVMODEM",
 					"startTx::FAIL_TO_WRITE_DATA_TO_DEVICE");
