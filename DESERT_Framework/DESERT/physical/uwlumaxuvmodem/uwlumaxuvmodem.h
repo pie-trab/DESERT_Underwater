@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2019 Regents of the SIGNET lab, University of Padova.
+// Copyright (c) 2026 Regents of the SIGNET lab, University of Padova.
 // All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
@@ -33,8 +33,8 @@
  * @brief Driver for the LumaX-UV, UW modem
  */
 
-#ifndef UWMODAMODEM_H
-#define UWMODAMODEM_H
+#ifndef UWLUMAXUVMODEMEM_H
+#define UWLUMAXUVMODEMEM_H
 
 #include "uwconnector.h"
 #include "uwmodem.h"
@@ -44,6 +44,13 @@
 #include <condition_variable>
 #include <thread>
 
+/**
+class UwLumaXUVModem
+ * This class implements the interface to the LumaXUV modem.
+ * It is derived from UwModem and implements the methods to send and receive
+ * data from the modem with UDP sockets. It also implements a method to
+ * configure the modem parameters via HTTP requests with curl.
+*/
 class UwLumaXUVModem : public UwModem
 {
 
@@ -66,7 +73,7 @@ public:
 	 * @param p pointer to the packet that has been received from the simulator
 	 *        upper layers
 	 */
-	virtual void recv(Packet *p);
+	virtual void recv(Packet *p) override;
 
 	/**
 	 * Tcl command interpreter: Method that maps Tcl commands into C++ methods.
@@ -77,16 +84,16 @@ public:
 	 * @return TCL_OK or TCL_ERROR whether the command has been dispatched
 	 *		   successfully or not
 	 */
-	virtual int command(int argc, const char *const *argv);
+	virtual int command(int argc, const char *const *argv) override;
 
 	/**
 	 * Method that returns the modulation type used for the packet being
 	 * transmitted. Inherited from MPhy, in NS-MIRACLE, could be left empty if
 	 * no way exists to retrieve this information
 	 * @param p Packet pointer to the given packet being transmitted
-	 * @param modulation type represented by an integer
+	 * @return modulation type represented by an integer
 	 */
-	virtual int getModulationType(Packet *p);
+	virtual int getModulationType(Packet *p) override;
 
 	/**
 	 * Method that returns the duration of a given transmitted packet.
@@ -96,16 +103,16 @@ public:
 	 * @param p Packet pointer to the given packet being transmitted
 	 * @return duration in seconds
 	 */
-	virtual double getTxDuration(Packet *p);
+	virtual double getTxDuration(Packet *p) override;
 
 	/**
 	 * Cross-Layer messages synchronous interpreter.
 	 *
-	 * @param ClMessage* an instance of ClMessage that represent the
+	 * @param m Instance of ClMessage that represents the
 	 * message received
 	 * @return <i>0</i> if successful.
 	 */
-	virtual int recvSyncClMsg(ClMessage *m);
+	virtual int recvSyncClMsg(ClMessage *m) override;
 
 protected:
 	/**
@@ -113,7 +120,7 @@ protected:
 	 * modem.
 	 * @param p Packet pointer to the packet to be sent
 	 */
-	virtual void startTx(Packet *p);
+	virtual void startTx(Packet *p) override;
 
 	/**
 	 * Method that starts a packet reception. This method is also in charge of
@@ -121,14 +128,14 @@ protected:
 	 * the simulator about the start of the reception
 	 * @param p Packet pointer to the packet to be received
 	 */
-	virtual void startRx(Packet *p);
+	virtual void startRx(Packet *p) override;
 
 	/**
 	 * Method that ends a packet reception. This method is also in charge of
 	 * sending the received NS-MIRACLE packet to the upper layers
 	 * @param p Packet pointer to the packet being sent
 	 */
-	virtual void endRx(Packet *p);
+	virtual void endRx(Packet *p) override;
 
 	ModemState status;
 
@@ -137,17 +144,17 @@ private:
 	 * Method that starts the driver operations. It performs all the needed
 	 * operations to correctly fire up the device's driver.
 	 */
-	void start();
+	void start() override;
 
 	/**
 	 * Method that stops the driver operations. It performs all the needed
 	 * operations to correctly stop the device's driver before closing
 	 * operations.
 	 */
-	void stop();
+	void stop() override;
 
 	/**
-	 * Method that dispatch a thread dedicated to receiving data from the data
+	 * Method that dispatches a thread dedicated to receiving data from the data
 	 * connector
 	 */
 	void receivingData();
@@ -169,8 +176,19 @@ private:
 	 * @param endpoint endpoint of the param
 	 * @param param_name parameter to configure
 	 * @param param_value value to assign
+	 * @return true, parameter configured correctly, false otherwise
 	 */
-	bool configure(std::string endpoint, std::string param_name, std::string param_value); // TODO
+	bool configure(const std::string &endpoint, const std::string &param_name,
+			const std::string &param_value);
+
+	/**
+	 * Get param_name value from the APIs
+	 * @param endpoint endpoint of the param
+	 * @param param_name parameter to get value of
+	 * @return value of param_name if found, empty string on error
+	 */
+	std::string getParameter(
+			const std::string &endpoint, const std::string &param_name);
 
 	/** Mutex associated with the state machine of the modem */
 	std::mutex status_m;
@@ -207,9 +225,6 @@ private:
 	 */
 	std::unique_ptr<UwSocket> recv_conn;
 
-
-	// static const int DATA_ADDRESS; /**< Port of the data channel */
-
 	/** Bytes buffer for the signaling channel (unparsed data) */
 	std::vector<char> signal_buffer;
 
@@ -234,32 +249,9 @@ private:
 	std::string modem_address;
 
 	/**
-	 * Local interface address, used to trasmit or receive data
+	 * Local interface address, used to transmit or receive data
 	 */
 	std::string data_address;
-
-	int premodulation; /**< True if premodulation is on, false otherwise */
 };
-
-/**
- * Class to create the Otcl shadow object for an object of the class
- * UwLumaXUVModem.
- */
-static class UwLumaXUVModem_TclClass : public TclClass
-{
-
-public:
-	UwLumaXUVModem_TclClass()
-		: TclClass("Module/UW/UwModem/LumaXUV")
-	{
-	}
-
-	TclObject *
-	create(int args, const char *const *argv)
-	{
-		return (new UwLumaXUVModem());
-	}
-
-} class_lumaxuvmodem;
 
 #endif

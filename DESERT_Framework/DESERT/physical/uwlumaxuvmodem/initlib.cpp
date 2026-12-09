@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2017 Regents of the SIGNET lab, University of Padova.
+// Copyright (c) 2026 Regents of the SIGNET lab, University of Padova.
 // All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
@@ -35,13 +35,12 @@
  */
 
 #include <tclcl.h>
-#include <uwphy-clmsg.h>
 
 extern EmbeddedTcl UwLumaXUVModemTclCode;
 
 extern "C" int
 Uwlumaxuvmodem_Init()
 {
-    UwLumaXUVModemTclCode.load();
+	UwLumaXUVModemTclCode.load();
 	return 0;
 }

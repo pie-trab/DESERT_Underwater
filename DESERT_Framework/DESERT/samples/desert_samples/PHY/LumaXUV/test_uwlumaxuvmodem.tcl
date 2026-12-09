@@ -1,4 +1,4 @@
-# Copyright (c) 2018 Regents of the SIGNET lab, University of Padova.
+# Copyright (c) 2026 Regents of the SIGNET lab, University of Padova.
 # All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
@@ -39,7 +39,7 @@ set opt(AppSocket)  1;
 ##############################
 if {$opt(AppSocket) == 1} {
     if {$argc != 8} {
-        puts "The script needs 9 input arguments to work"
+        puts "The script needs 8 input arguments to work"
         # internal to DESERT
         puts "1 - ID of the node"                       ; # simulation ID
         puts "2 - Start time"
@@ -63,6 +63,24 @@ if {$opt(AppSocket) == 1} {
         set opt(modem_address)  [lindex $argv 6]
         set opt(app_port) [lindex $argv 7]
     }
+}
+
+# UW/IP addresses are one-byte addresses in DESERT and address 0 is invalid.
+if {![string is integer -strict $opt(node)] || $opt(node) < 1 || $opt(node) > 255} {
+    puts "Invalid node ID '$opt(node)': expected an integer in the range 1..255."
+    exit 1
+}
+if {![string is double -strict $opt(start)] || $opt(start) < 0} {
+    puts "Invalid start time '$opt(start)': expected a non-negative number."
+    exit 1
+}
+if {![string is double -strict $opt(stop)] || $opt(stop) <= $opt(start)} {
+    puts "Invalid stop time '$opt(stop)': expected a number greater than start time $opt(start)."
+    exit 1
+}
+if {![string is double -strict $opt(traffic)] || $opt(traffic) < 0} {
+    puts "Invalid packet generation period '$opt(traffic)': expected a non-negative number."
+    exit 1
 }
 
 #####################
@@ -141,7 +159,7 @@ $rnd_gen use-rng $rng
 Module/UW/AL set Dbit 0
 Module/UW/AL set PSDU 64                            ; # physical service data unit, maximum packet length including everything
 Module/UW/AL set debug_ 0
-Module/UW/AL set interframe_period 0.e1             ; # transmission time when fragmentation is enabled
+Module/UW/AL set interframe_period 0.1               ; # transmission time when fragmentation is enabled
 Module/UW/AL set frame_set_validity 0               ; # 3
 
 # variables for the packer(s)
@@ -191,9 +209,16 @@ UW/APP/uwApplication/Packer set PRIORITY_FIELD_ 0               ; # 0
 UW/APP/uwApplication/Packer set PAYLOADMSG_FIELD_SIZE_ 64        ; # application-level payload length arriving from the socket; increase above 256 bytes for optical modems
 UW/APP/uwApplication/Packer set debug_ 0
 
-Module/UW/APPLICATION set period_ $opt(traffic)
+# In socket mode period_ is also the queue-polling interval.  A zero period
+# would repeatedly reschedule the application at the same simulation time.
+set app_period $opt(traffic)
+if {$opt(AppSocket) == 1 && $app_period == 0} {
+    set app_period 0.1
+}
+Module/UW/APPLICATION set period_ $app_period
 if {$opt(AppSocket) == 1} {
     Module/UW/APPLICATION set Socket_Port_ $opt(app_port)
+    Module/UW/APPLICATION set max_read_length 64
 } else {
     Module/UW/APPLICATION set Payload_size_ $opt(payload_size)
 }
@@ -214,7 +239,7 @@ Module/UW/UDP set debug_ 0
 # Define here one or more procedures that allow you to create as many different kind of nodes
 proc createNode { } {
     global ns opt socket_port node_ address
-    global app_ transport_ port_ routing_ ipif_ mac_ modem_ ipif_ mll_ uwal_ app_sink
+    global app_ transport_ port_ routing_ mac_ modem_ ipif_ mll_ uwal_ app_sink
 
     # build the NS-Miracle node
     set node_ [$ns create-M_Node]
@@ -340,7 +365,6 @@ proc createNode { } {
 #################
 # Create here all the nodes you want to network together
 createNode
-puts "Node created. Ready to send data"
 
 ################################
 # Inter-node module connection #
@@ -361,11 +385,9 @@ $mll_ addentry 255 255                                ; # Map IP 255 to MAC 255
 
 $ns at 0 "$modem_ start"
 
-if {$opt(traffic) != 0} {
-    # if {$opt(node) == 3} {
-        $ns at $opt(start) "$app_ start"
-        $ns at $opt(stop) "$app_ stop"
-    # }
+if {$opt(AppSocket) == 1 || $opt(traffic) != 0} {
+    $ns at $opt(start) "$app_ start"
+    $ns at $opt(stop) "$app_ stop"
 }
 
 $ns at $time_stop "$modem_ stop"                    ; # command as written, or procedure name in quotes
