@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publication-style figures for the four v4 sweeps."""
+"""Publication-style figures for the exploratory simulation sweeps."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ import pandas as pd
 
 import core
 import design
+import sweeps
 
 plt.rcParams.update({
     "font.size": 9,
@@ -35,14 +36,13 @@ TECH_STYLE = {
     "acoustic": {"color": "#111111", "ls": "--", "marker": "s"},
     "optical": {"color": "#0077b6", "ls": "-", "marker": "o"},
 }
-FEASIBLE_LIMIT = "#bbbbbb"
 
 
 def _save(fig, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path)
     plt.close(fig)
-    print(f"wrote {path.relative_to(core.V4)}")
+    print(f"wrote {path.relative_to(core.SAMPLE_ROOT)}")
 
 
 def _distance_ticks(ax) -> None:
@@ -89,7 +89,8 @@ def plot_sweep1() -> None:
                        clip_on=False)
     ax.text(30, 0.72, "all feasible cells: PDR = 1.0",
             fontsize=7.5, color="#444444")
-    ax.text(430, 0.03, "turbid: N > 50", fontsize=7, color="#7f3b08")
+    ax.text(430, 0.03, "turbid 1 km: N = 313 beyond\nscenario address space",
+            fontsize=7, color="#7f3b08")
     ax.set_ylabel("PDR")
     ax.set_ylim(-0.05, 1.05)
     ax.set_title("Delivery ratio vs distance")
@@ -166,7 +167,7 @@ def plot_sweep1() -> None:
     ax.set_title("Hardware count 2N vs 2")
     ax.grid(alpha=0.3, which="both")
     _distance_ticks(ax)
-    _count_ticks(ax, [2, 5, 10, 20, 50, 100])
+    _count_ticks(ax, [2, 5, 10, 20, 50, 100, 500])
     handles, labels = ax.get_legend_handles_labels()
 
     ax = axes[1]
@@ -181,8 +182,6 @@ def plot_sweep1() -> None:
         if not bad.empty:
             ax.scatter(bad.c, bad.n_hops, marker="x", s=48,
                        color=WATER_COLORS[water["name"]])
-    ax.axhline(50, color=FEASIBLE_LIMIT, ls=":", lw=1)
-    ax.text(0.052, 55, "N = 50 cap", color="#666666", fontsize=8)
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlabel("extinction c(395 nm) (1/m)")
@@ -192,7 +191,7 @@ def plot_sweep1() -> None:
     ax.xaxis.set_major_locator(FixedLocator([0.05, 0.1, 0.32, 1.64]))
     ax.xaxis.set_major_formatter(
         FuncFormatter(lambda x, _: f"{x:g}"))
-    _count_ticks(ax, [20, 50, 100, 250])
+    _count_ticks(ax, [25, 50, 100, 300, 500])
     fig.legend(handles, labels, loc="upper center", ncol=5, frameon=False,
                bbox_to_anchor=(0.5, 1.02))
     fig.suptitle("Sweep 1: relay and transceiver scaling", y=1.12)
@@ -201,9 +200,12 @@ def plot_sweep1() -> None:
 
 def plot_single_link() -> None:
     """Single-hop loss and PDR calibration behind d_max and d_work."""
-    cal = pd.read_csv(core.DATA / "calibration" / "calibration_summary.csv")
-    meta = pd.read_csv(core.DATA / "calibration" / "calibration.csv")
-    measured = dict(zip(meta.water, meta.dmax_measured_m))
+    calibration_dir = core.DATA / "calibration_effective"
+    if not calibration_dir.is_dir():
+        calibration_dir = core.DATA / "calibration"
+    cal = pd.read_csv(calibration_dir / "calibration_summary.csv")
+    meta = pd.read_csv(calibration_dir / "calibration.csv")
+    simulated = dict(zip(meta.water, meta.dmax_simulated_m))
 
     fig, axes = plt.subplots(1, 2, figsize=(7.8, 3.35),
                              constrained_layout=True, sharex=True)
@@ -251,7 +253,7 @@ def plot_single_link() -> None:
         rows.append({
             "water": name,
             "c": c,
-            "dmax_measured_m": measured.get(name, dmax),
+            "dmax_simulated_m": simulated.get(name, dmax),
             "dmax_used_m": dmax,
             "d_work_m": dwork,
             "loss_at_dmax_db": design.optical_loss_db(c, dmax),
@@ -268,7 +270,7 @@ def plot_single_link() -> None:
     ax.set_ylim(40.0, 110.0)
     ax.set_xlabel("single-hop distance d (m)")
     ax.set_ylabel("link loss (dB)")
-    ax.set_title("Single-hop loss and measured pass/fail")
+    ax.set_title("Single-hop loss and simulated pass/fail")
     ax.grid(alpha=0.3, which="both")
     ax.xaxis.set_major_locator(FixedLocator([1, 2, 5, 10, 20, 50, 100]))
     ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:g}"))
@@ -320,7 +322,7 @@ def plot_single_link() -> None:
     ax.set_yticks([0.0, 0.5, 1.0])
     ax.set_xlabel("single-hop distance d (m)")
     ax.set_ylabel("PDR")
-    ax.set_title("Measured PDR threshold")
+    ax.set_title("Simulated PDR threshold")
     ax.grid(alpha=0.3, which="both")
     ax.xaxis.set_major_locator(FixedLocator([1, 2, 5, 10, 20, 50, 100]))
     ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:g}"))
@@ -329,7 +331,7 @@ def plot_single_link() -> None:
                       label=w["name"]) for w in design.WATER]
     fig.legend(handles=handles, loc="upper center", ncol=4, frameon=False,
                bbox_to_anchor=(0.5, 1.12))
-    fig.suptitle("Single-hop optical reach by water type "
+    fig.suptitle("Simulated single-hop optical reach by water type "
                  "(125 B, 10 Mbit/s, 17 W)", y=1.19)
     summary = pd.DataFrame(rows)
     summary.to_csv(core.DATA / "single_link_summary.csv", index=False)
@@ -359,6 +361,7 @@ def plot_sweep2() -> None:
     summary = pd.read_csv(core.DATA / "sweep2" / "sweep2_summary.csv")
     aco = summary[summary.technology == "acoustic"].sort_values("offered_bps")
     opt = summary[summary.technology == "optical"].sort_values("offered_bps")
+    opt_label = f"optical (N = {int(opt.n_hops.iloc[0])})"
 
     fig, axes = plt.subplots(2, 2, figsize=(7.8, 5.9), sharex=True,
                              constrained_layout=True)
@@ -366,7 +369,7 @@ def plot_sweep2() -> None:
     ax.plot(aco.offered_bps, aco.goodput_bps_mean,
             **TECH_STYLE["acoustic"], label="acoustic")
     ax.plot(opt.offered_bps, opt.goodput_bps_mean,
-            **TECH_STYLE["optical"], label="optical (N = 20)")
+            **TECH_STYLE["optical"], label=opt_label)
     ax.plot(opt.offered_bps, opt.offered_bps, color="#999999", ls=":",
             lw=1, label="offered = delivered")
     ax.set_xscale("log")
@@ -400,7 +403,7 @@ def plot_sweep2() -> None:
     ax.plot(aco.offered_bps, aco.pdr_mean, **TECH_STYLE["acoustic"],
             label="acoustic")
     ax.plot(opt.offered_bps, opt.pdr_mean, **TECH_STYLE["optical"],
-            label="optical (N = 20)")
+            label=opt_label)
     ax.set_xscale("log")
     ax.set_ylim(-0.02, 1.05)
     ax.set_xlabel("offered load (bit/s)")
@@ -423,7 +426,8 @@ def plot_sweep2() -> None:
     handles, labels = axes[0, 1].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", ncol=5, frameon=False,
                bbox_to_anchor=(0.5, 1.03))
-    fig.suptitle("Sweep 2: load sweep at D = 1 km, pure sea", y=1.08)
+    fig.suptitle(f"Sweep 2: load sweep at D = {sweeps.SWEEP2_DISTANCE_M:g} m, "
+                 "pure sea", y=1.08)
     _save(fig, core.FIGURES / "03_load_energy.png")
 
 

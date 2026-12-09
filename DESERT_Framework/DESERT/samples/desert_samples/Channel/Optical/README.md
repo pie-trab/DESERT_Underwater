@@ -1,10 +1,14 @@
 # Acoustic vs. multi-hop optical benchmark
 
-Four generations of the same study live here. `original/` is the first
+Five generations of the same study live here. `original/` is the first
 notebook-driven workflow; `v2/` is the consolidated, script-driven study;
 `v3/` is a simulation-only variant with dual-modem optical relay nodes;
-`v4/` is the 1D always-on, 1 km-max study with the four paper sweeps and
-ready-to-view result images. They are kept separate on purpose: the models,
+`v4/` is the 1D always-on, 1 km-max study under TDMA with the four paper
+sweeps and ready-to-view result images; `v5/` switches both arms from
+TDMA to CSMA/ALOHA — the optical chain with ACK, exponential backoff and
+timings derived from the optical airtime (removing the old 64 kbit/s
+TDMA pipeline bound), the acoustic baseline on the simple NO-ACK layout
+of `test_uwmodamodem.tcl`. They are kept separate on purpose: the models,
 Tcl scripts and outputs are not interchangeable.
 
 ```
@@ -29,11 +33,17 @@ Optical/
 │   ├── simulation/            distance/load/turbidity/energy stages
 │   ├── docs/DESIGN.md         node model, rationale, limitations
 │   └── README.md
-└── v4/                        1D always-on, max 1 km, four paper sweeps
-    ├── simulation/            run.py, core.py, sweeps.py, figures.py
-    ├── data/                  derived CSV data
-    ├── figures/               result PNGs
-    ├── docs/METHOD.md         equations, stack, limitations
+├── v4/                        1D always-on, max 1 km, four paper sweeps (TDMA)
+│   ├── simulation/            run.py, core.py, sweeps.py, figures.py
+│   ├── data/                  derived CSV data
+│   ├── figures/               result PNGs
+│   ├── docs/METHOD.md         equations, stack, limitations
+│   └── README.md
+└── v5/                        CSMA/ALOHA edition: optical backoff, no-ACK acoustic
+    ├── simulation/            scenarios + runner with CSMA metrics
+    ├── data/                  regenerated CSMA/ALOHA campaign CSVs
+    ├── figures/               regenerated result PNGs
+    ├── docs/METHOD.md         MAC timing derivations, ALOHA ceiling
     └── README.md
 ```
 
@@ -124,6 +134,35 @@ energy/sleep module. The sway sweep is an explicit geometric model, and
 energy is computed from MAC TX counts with the configured power table; see
 `v4/README.md` and `v4/docs/METHOD.md` for the exact scope.
 
+## v5/
+
+`v5/` is the CSMA/ALOHA edition of v4: same topology, water model, optical
+PHY, calibration and campaign structure, but no TDMA anywhere. The optical
+chain's dual-head relays run `Module/UW/CSMA_ALOHA` with acknowledgements
+and an exponential backoff whose timings the scenario derives from the
+packet airtime and the one-hop propagation delay (DESERT's stock
+acoustic-scale defaults — 0.5 s listen, 5 s ACK wait — are demonstrated as
+a preset to be exactly the delay pathology the derivation removes). The
+acoustic baseline is rebuilt on the layout of `PHY/test_uwmodamodem.tcl`:
+a simple CBR stack over a NO-ACK `CSMA_ALOHA` MAC, so its ceiling is the
+PHY serialization rate instead of a TDMA frame. The offered-load grid
+extends to 5 Mbit/s to bracket the new optical service knee.
+
+```console
+$ cd v5
+$ python3 simulation/run.py calibrate-effective
+$ python3 simulation/run.py headline
+$ python3 simulation/run.py report-figures
+$ python3 simulation/check.py
+$ python3 simulation/run.py quick optical-aloha-stock-timing   # demo
+```
+
+The stock DESERT optical PHY marks any concurrent received power as
+fatal, so the whole chain is one collision domain and the measured
+saturation is the ALOHA-efficiency ceiling of that model; see
+`v5/README.md` and `v5/docs/METHOD.md` for the timing derivations, the
+measured service ceilings and the exact scope.
+
 ## Notes
 
 - The `.md` reports under `original/reports/` are deliberately excluded in
@@ -132,3 +171,5 @@ energy is computed from MAC TX counts with the configured power table; see
   sets there were committed before the reorganization.
 - The Tcl generations expect different argument lists and different metrics
   blocks. Do not mix their runners and scripts.
+- `v4/` reports into `reportV4/`; `v5/` exports its report assets into a
+  separate `reportV5/` drop zone and never touches the v4 project.

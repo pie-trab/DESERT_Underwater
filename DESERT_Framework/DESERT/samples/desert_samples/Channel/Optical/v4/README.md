@@ -1,206 +1,171 @@
-# v4: 1D always-on acoustic vs multi-hop optical
+# Always-on underwater acoustic versus multi-hop optical study
 
-This is a small, self-contained DESERT Underwater study for a **strictly 1D
-horizontal line up to 1 km**:
+This DESERT Underwater sample models a horizontal source--sink transect of up
+to 1 km using one direct acoustic hop and an `N`-hop optical relay chain.
+Each optical relay box has separate upstream receive and downstream transmit
+heads, giving `2N` optical modems for `N` water hops. The chain length is
+uncapped: every water class gets a plan, and the required fleet is reported
+as a deployment cost.
 
-- one **SubseaPulse SUM-class acoustic hop** with two always-on modems, and
-- an **N-hop LUMA X-UV-class optical chain** with `N = ceil(D/d)`, `d <= 50 m`,
-  and exactly `2N` always-on optical modems (one at the source, two
-  back-to-back at every relay, one at the sink).
+The focused class report is in the adjacent report project. Its question is:
 
-The study answers four practical questions: how far each link reaches in
-different water types, where the optical chain's `4N W` (2 W per modem)
-always-on idle floor is amortized by its higher rate, how pointing sway
-accumulates over hops, and how packet size changes serialization latency.
-Everything is driven by the stock DESERT modules; no framework changes are
-needed.
+> At a fixed 500 m distance, which trade-offs arise between direct acoustic
+> communication and an always-on optical relay chain?
 
-## Quick start
+## Reproduce the report campaign
 
-From this directory:
+Use a Python environment with NumPy, pandas and Matplotlib. From this
+sample directory:
 
 ```console
-python3 simulation/run.py all          # calibration + 4 sweeps + figures
-python3 simulation/run.py figures      # rebuild images only
-python3 simulation/check.py            # validate data and figures
+python3 simulation/run.py calibrate-effective
+python3 simulation/run.py headline
+python3 simulation/run.py report-figures
+python3 simulation/check.py
 ```
 
-Individual stages:
+`calibrate-effective` sweeps the DESERT optical threshold model. It fits the
+effective PHY link-budget parameter so that the largest tested passing hop in
+the pure-sea scenario is 50 m, matching the modem's headline range
+specification. This is a simulator calibration, not a field measurement or a
+measurement of optical launch power.
+
+The report campaign uses a fixed 500 m pure-sea link: 11 offered loads with
+10 seeds each, five packet sizes with five seeds each, and an analytic
+uncapped water-class deployment plan. The report-figure stage copies the
+derived CSVs and five figures into the report project.
+
+The runner locates `DESERT_buildCopy_LOCAL/bin/ns` by walking up from this
+sample and configures `PATH` and `LD_LIBRARY_PATH`; sourcing the DESERT
+environment is not required.
+
+## Quick single runs
+
+`simulation/presets.yaml` lists ready-made single simulations in plain form:
+one entry per run with its distance, water class, packet size, traffic
+period, stop time and seed. Change the numbers in that file, then from this
+sample directory run:
 
 ```console
-python3 simulation/run.py calibrate
-python3 simulation/run.py sweep1
-python3 simulation/run.py sweep2
-python3 simulation/run.py sweep3
-python3 simulation/run.py sweep4
+python3 simulation/run.py quick                 # list the presets
+python3 simulation/run.py quick optical-500m    # run one preset
+python3 simulation/run.py quick optical-500m distance_m=1000 seed=3
 ```
 
-`run.py` finds `DESERT_buildCopy_LOCAL/bin/ns` by walking up from this folder
-and sets `PATH`/`LD_LIBRARY_PATH` itself, so sourcing `environment` is not
-required. A full run takes about 30 s on the reference machine.
+`key=value` arguments after the preset name override its values for that run
+only. Each run prints its resolved parameters (including the planned hop
+count) and its results, and writes `quick_runs.csv` plus the raw `ns` output
+under `data/quick/<preset>/`. These scratch outputs are ignored by Git. Each
+configuration gets its own raw run folder, which is replaced when that same
+configuration is run again; `quick_runs.csv` always describes the latest
+run. `run.py quick` needs PyYAML in the Python environment; the other
+commands do not.
 
-## Images
+`simulation/run_sim.sh` is the raw-scenario counterpart for the optical
+chain: a plain bash list of every `optical_line.tcl` parameter (traffic,
+topology, water, optical PHY and TDMA) with one comment per value. Edit the
+values and run the script, or append one-off `key=value` arguments to the
+call; `optical_line.tcl` accepts the same `key=value` overrides directly.
+Each run and its full `ns` output are kept under `data/manual/runs/`,
+ignored by Git.
 
-The images are in [`figures/`](figures/):
+## Power and channel assumptions
 
-| Image | Result |
-|---|---|
-| [`01_distance_turbidity.png`](figures/01_distance_turbidity.png) | PDR, goodput, mean delay and energy per bit vs `D` for pure sea, clear ocean, coastal and turbid harbor. Turbid-harbor cells with `N > 50` are marked as not simulated. |
-| [`02_hardware_scaling.png`](figures/02_hardware_scaling.png) | `2N` deployed optical modems vs 2 acoustic modems, plus the relay density required at 1 km. |
-| [`06_single_link_loss_pdr.png`](figures/06_single_link_loss_pdr.png) | Single-hop optical loss with measured pass/fail markers, plus the measured PDR threshold map; stars mark `d_work`, circles mark `d_max`. |
-| [`03_load_energy.png`](figures/03_load_energy.png) | Offered load vs delivered rate, PDR, tail delay and energy per delivered bit; the optical always-on idle floor is shown separately. |
-| [`04_sway_outage.png`](figures/04_sway_outage.png) | Cumulative end-to-end outage from Gaussian per-node sway: `1 - (1 - P_out,hop)^N`. The DESERT anchor at `sigma = 0` is lossless; the sway curve is a geometric model because DESERT cannot inject angular sway into the stock optical channel. |
-| [`05_packet_size_latency.png`](figures/05_packet_size_latency.png) | Acoustic serialization vs optical per-hop store-and-forward delay for `Lp = 64 ... 1024 B`. |
+Hydromea's current LUMA X-UV specification lists 395 nm, 10 Mbit/s, a 60°
+beam cone, 2 W receive consumption and 2–17 W electrical transmit
+consumption. The energy post-processing uses 17 W as a conservative,
+upper-end active transmit draw and 2 W for receive/idle.
 
-## Headline numbers
+DESERT's optical `TxPower_` feeds the propagation/link-budget calculation.
+It must therefore be kept separate from electrical consumption. This study
+uses an effective PHY parameter of 0.8 W to match the 50 m pure-sea pass in
+the configured threshold model. It is a fitted simulation parameter, not a
+claim that the modem emits 0.8 W optically.
 
-At `D = 1 km`, low offered load (~200 bit/s), and 17 W optical / 20 W
-acoustic transmit power:
+The four extinction coefficients (`c = 0.05, 0.10, 0.32, 1.64 1/m`) are
+fixed representative scenario inputs, not measured water profiles. At the
+500 m report distance, the uncapped planner produces:
 
-| Link | Modems | N | PDR | Mean delay | Energy/bit |
-|---|---:|---:|---:|---:|---:|
-| acoustic | 2 | 1 | 100% | 1.72 s | 14.2 mJ/bit |
-| optical, pure sea (`c = 0.05`) | 40 | 20 | 100% | 30.8 ms | 327 mJ/bit |
-| optical, clear ocean (`c = 0.10`) | 50 | 25 | 100% | 40.9 ms | 410 mJ/bit |
-| optical, coastal (`c = 0.32`) | 100 | 50 | 100% | 86.9 ms | 850 mJ/bit |
-| optical, turbid harbor (`c = 1.64`) | not feasible | >50 | - | - | - |
+| Water scenario | Simulated `d_max` | Working hop | Hops needed | Optical modems |
+|---|---:|---:|---:|---:|
+| Pure sea (`c = 0.05`) | 50 m | 40 m | 13 | 26 |
+| Clear ocean (`c = 0.10`) | 30 m | 24 m | 21 | 42 |
+| Coastal (`c = 0.32`) | 15 m | 12 m | 42 | 84 |
+| Turbid harbor (`c = 1.64`) | 4 m | 3.2 m | 157 | 314 |
 
-The low-load row is dominated by the always-on idle draw. In the load sweep
-at 1 km pure sea, the optical chain delivers about **45 kbit/s** and the
-acoustic link about **0.65 kbit/s**. Their energy-per-bit curves cross at
-about **8 kbit/s**: below that, the 80 W optical idle floor is too expensive;
-above it, the optical chain wins. At `Lp = 1024 B`, the 1 km acoustic mean
-delay is **11.1 s** (p95 20.3 s) against **52 ms** (p95 66 ms) for the
-20-hop optical chain.
+No hop-count budget caps these plans; the modem count is the deployment
+cost. The one construction limit is the 1D scenario itself: nodes are
+addressed as `node_id + 1` in a single IP octet, so chains beyond 254 water
+hops cannot be expressed. At 500 m every class fits (the largest plan is
+157 hops); only turbid harbor at the exploratory grid's 1 km point
+(`N = 313`) crosses the line and is reported without being simulated.
 
-A compact decision view from these runs:
+## Headline campaign results
 
-| Regime | Best architecture | Reason |
-|---|---|---|
-| low-rate telemetry, `< ~8 kbit/s` | acoustic | 2 modems, 0.8 W idle floor |
-| `~8 ... 45 kbit/s`, pure/clear water | optical, `N = 20 ... 25` | lower energy/bit and 30-40 ms delay; 80-100 W idle |
-| `~8 ... 45 kbit/s`, coastal water | optical only if the 50-relay / 100-modem budget is acceptable | 200 W idle; acoustic still works at low rate |
-| turbid harbor at 1 km | acoustic | optical would need `N > 50` at `d_work = 4 m` |
-| low-latency control/imaging up to a few tens of kbit/s | optical in clear water | 30-90 ms vs roughly 1.7 s acoustic flight/serialization |
+At 500 m, the direct acoustic link and pure-sea optical chain have these
+simulated service ceilings:
 
-The 45 kbit/s optical ceiling is the TDMA one-packet-per-slot pipeline, not
-the 10 Mbit/s PHY. The paper should state that distinction explicitly; a
-different pipeline MAC or shorter chain would be required to approach the
-LUMA PHY rate.
+| Measure | Acoustic | Optical |
+|---|---:|---:|
+| Highest tested offered load with PDR ≥ 0.95 | 500 bit/s | 50 kbit/s (top of grid) |
+| Highest tested load with PDR ≥ 0.95 and mean run-level p95 ≤ 1 s | Not met | 50 kbit/s |
+| Highest tested load with PDR ≥ 0.95 and mean run-level p95 ≤ 100 ms | Not met | 30 kbit/s |
+| Maximum tested goodput | 854 bit/s | 49.9 kbit/s |
+| Modems / always-on idle floor | 2 / 0.8 W | 26 / 52 W |
 
-## Parameters
+At 200 bit/s, simulated mean run-level p95 delay is about 2.63 s for
+acoustic and 28 ms for optical. Energy per delivered bit is about 13.0 mJ
+for acoustic and 269 mJ for optical, reflecting optical's much larger
+always-on floor.
 
-| Parameter | Acoustic | Optical |
-|---|---|---|
-| Carrier | 26 kHz, 16 kHz bandwidth | 395 nm, 10 Mbit/s |
-| PHY rate | 2.5 kbit/s | 10 Mbit/s |
-| Transmit power | 180 dB re 1 uPa @ 1 m; 20 W electrical | 17 W |
-| Receive/idle power | 0.4 W per modem | 2 W per modem |
-| Beam | omnidirectional | 60 degree full cone (+/-30 degrees) |
-| MAC | TDMA, one packet/slot, 1 ms guard | TDMA, one packet/slot, 1 ms guard |
-| Transport / network | UW/UDP, UW/StaticRouting | UW/UDP, UW/StaticRouting |
-| Application | UW/CBR, Poisson | UW/CBR, Poisson |
+The energy-per-delivered-bit curves cross at an interpolated offered load
+around 5.6 kbit/s, between the tested 5 and 8 kbit/s points. This is only a
+descriptive crossing: acoustic PDR is already 17.5% at 5 kbit/s and 10.7% at
+8 kbit/s. It is not a same-QoS energy crossover or a standalone
+technology-selection threshold. The optical chain takes every offered packet
+up to the 50 kbit/s grid top; its one-packet-per-slot TDMA pipeline over 13
+hops would saturate near 64 kbit/s, not the 10 Mbit/s PHY.
 
-`d_max` is measured by `calibrate` with a one-hop optical run and `PDR >=
-95%`: 75 m pure sea, 50 m clear ocean, 22 m coastal, 6 m turbid harbor. The
-working hop is a conservative 80% of that, capped at the LUMA datasheet
-maximum of 50 m, so every reported hop is at most 50 m. (Pure sea reaches
-75 m in the model, but the study deliberately does not exceed the hardware
-range.) If the resulting `N` would exceed 50, the hop is coarsened to `D/50`
-(still below `d_max`), so the paper's 1 km worst case uses at most 50 relays
-/ 100 optical modems.
+The packet-size campaign fixes a 10 s mean Poisson packet period, so bit rate
+increases with payload size. At 1024 B, acoustic mean delay is about 11.6 s
+and mean run-level p95 is 27.8 s; optical mean delay is about 35 ms and mean
+run-level p95 is 46 ms. These class labels are illustrative packet sizes,
+not captured application traces.
 
-## Formulas used
+## Data and figures
 
-The paper-ready equations and the exact DESERT variants are in
-[`docs/METHOD.md`](docs/METHOD.md). The short version:
+Current report outputs are under the report project:
 
-```text
-N = ceil(D / d_work),  d = D / N,  modems = 2N
+- `data/headline_load/`: per-run counters, cell summaries and service / energy
+  crossing thresholds;
+- `data/headline_packet/`: per-run counters and payload-size summaries;
+- `data/deployment/`: water-specific hop and modem plans;
+- `figures/`: topology, load, energy, packet-size and deployment figures.
 
-P_rx,opt = P_tx * (A_rx / (Omega d^2)) * exp(-c d)
-Omega = 2 pi (1 - cos(theta)),  theta = 30 deg
+`data/calibration_effective/` contains the reach sweep and its summary. Raw
+per-run logs are ignored by Git. `sweep1` and `sweep2` have been regenerated
+with the uncapped planner (sweep2 at the 500 m report distance); the older
+`data/calibration/` output and sweeps 3–4 predate the effective-power
+correction — regenerate them with `python3 simulation/run.py all` before
+using those exploratory plots or combining their CSVs with the headline
+campaign.
 
-TL_ac = k * 10 log10(D_km) + D_km * alpha(f),  k = 1.5
+## Model limitations
 
-PDR = N_rx / N_tx
-G_E2E = N_rx * Lp / T_sim
-T_E2E = (1/N_rx) sum (t_rx,i - t_tx,i)
-E_tot = sum_m [P_tx,m t_tx,m + P_rx,m (T_sim - t_tx,m)]
-E_b = E_tot / (N_rx * Lp)
-P_out,E2E = 1 - (1 - P_out,hop)^N
-```
+- The optical PHY is a deterministic BPSK threshold model, not a bit-exact
+  LUMA emulator. It omits fading, turbulence, pointing error and time-varying
+  ambient light; a fixed ambient photocurrent is configured.
+- Extinction coefficients are fixed representative scenarios, not measured
+  or depth-varying water profiles.
+- Energy is analytical post-processing of MAC TX counts, airtime and assumed
+  electrical TX/RX draws. It is not a DESERT energy simulation or measured
+  modem current; sleep, battery, conversion and thermal effects are excluded.
+- Both arms use TDMA, but the different PHY rates, airtimes and topologies
+  produce different frame schedules. This is a comparison under a shared
+  access policy, not equal resource use or a universal technology ranking.
+- Optical relay heads are time-separated; no full-duplex or spatial-reuse
+  gain is claimed. The chain length is uncapped; the one limit left is
+  constructive — the 1D scenarios address nodes in a single IP octet, so
+  chains beyond 254 water hops cannot be expressed.
 
-For the sway panel, `P_out,hop = 2 Q(30 deg / sigma)` with `Q` the Gaussian
-tail probability; this is the probability that a zero-mean Gaussian pointing
-error leaves the 60 degree cone.
-
-## What DESERT can and cannot measure
-
-**Measured from DESERT traces/counters**
-
-- End-to-end PDR and goodput at the sink (`UW/CBR` counters).
-- Mean and standard deviation delay (CBR), and p95 delay from the per-packet
-  `tracefile_sink.txt` written by the CBR module.
-- Per-hop PDR from MAC TX/RX counters.
-- Deployed modem count `2N` and water-hop count.
-- TX event counts and per-modem transmit time, which are converted to energy
-  with the configured power table.
-
-**Not native to this setup**
-
-- **Angular sway / pointing loss.** The stock fixed-c optical propagation
-  model has no per-node orientation input on a horizontal line; it forces
-  `beta = 0` when source and sink share a depth. The optional beam-pattern PHY
-  uses beam LUTs and a max-range gate, not a 60 degree LUMA beam. Sweep 3 is
-  therefore an explicit geometric Monte Carlo, anchored to the lossless
-  DESERT run at `sigma = 0`. It is not a DESERT trace.
-- **Energy in joules.** DESERT has no energy accounting module. `core.py`
-  applies the paper's state-based formula to the MAC TX counts and packet
-  airtime; it is an analytical post-processing step, not a measured current.
-- **Sleep/wake-up duty cycling.** All modems are powered for the whole run
-  (`P_sleep = P_rx`). The study is deliberately always-on; adding sleep would
-  change the low-traffic boundary.
-- **The real LUMA X-UV PHY.** DESERT also ships
-  `Module/UW/UwModem/LumaXUV`, but that is a real-time driver for an external
-  modem, not a pure-simulation channel. This study uses the simulation
-  `Module/UW/OPTICAL/PHY`, a BPSK threshold model. The 10 Mbit/s rate, 17 W
-  TX and 2 W RX are configured hardware anchors, not a bit-exact modem
-  emulation. FEC, auto-gain, ambient-light LUTs and turbulence are not
-  modelled.
-- **Full-duplex directional reuse.** The plain optical model has no
-  head-direction isolation, so the two heads of a relay are time-separated by
-  TDMA. This is conservative and is why the 1 km / 20-hop optical chain
-  saturates near 45 kbit/s rather than at the 10 Mbit/s PHY rate. TDMA was
-  chosen over CSMA/ALOHA because colocated heads would otherwise self-
-  interfere at distance zero.
-- **Arbitrary 5 Mbit/s offered load.** The sweep includes 500 kbit/s offered
-  load to show saturation, but the delivered rate is limited by the
-  one-packet-per-slot pipeline, not by the optical PHY. A 5 Mbit/s offered
-  run over 20 s would also exceed the CBR module's 16-bit packet counter.
-
-## Layout
-
-```text
-v4/
-├── simulation/
-│   ├── run.py                 single entry point
-│   ├── core.py                launch ns, parse counters, compute metrics
-│   ├── design.py              hardware and water-profile constants
-│   ├── sweeps.py              calibration and the four sweeps
-│   ├── figures.py             the six PNGs
-│   ├── check.py               dataset and figure validation
-│   └── scenarios/
-│       ├── acoustic_line.tcl  two-modem single hop
-│       └── optical_line.tcl   N-hop dual-head optical chain
-├── data/                      generated CSV data (raw ns logs ignored)
-├── figures/                   generated PNG figures
-├── docs/METHOD.md             equations, stack, limitations
-└── README.md
-```
-
-`data/raw/` is generated by the runs and is intentionally not part of the
-deliverable. The derived CSVs in `data/` are small and can be committed.
-`data/parameters.csv` collects the hardware table and
-`data/decision_table.csv` the architecture recommendation. The repository
-ignores `*.csv` globally, so use `git add -f` for the derived tables.
+For equations and protocol details, see `docs/METHOD.md`.
