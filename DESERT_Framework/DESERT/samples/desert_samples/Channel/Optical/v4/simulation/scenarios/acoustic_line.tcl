@@ -1,5 +1,5 @@
 #
-# Single-hop acoustic reference for the 1D always-on study (v4).
+# Single-hop acoustic reference for the 1D always-on study.
 #
 #   modem 0 (CBR source) ---- D metres ---- modem 1 (sink)
 #
@@ -373,7 +373,7 @@ q_final=[$mac($id) get_buffer_size]"
 # Run the simulation           #
 ################################
 
-puts "Starting acoustic single-hop baseline (v4)"
+puts "Starting acoustic single-hop baseline"
 puts "Direct modem separation: $opt(distance) m"
 $ns at [expr {$opt(sim_end) + 1.0}] "finish; $ns halt"
 $ns run

@@ -1,4 +1,6 @@
-#set page(width: 16cm, height: auto, margin: 1.8cm)
+#set page(paper: "a4", width: 16cm, height: auto, margin: 1.8cm)
+#set page(paper: "a4", margin: (x: 2.2cm, y: 2.3cm))
+
 #set text(size: 10pt)
 #set par(justify: true)
 
