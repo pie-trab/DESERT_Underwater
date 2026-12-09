@@ -1,0 +1,119 @@
+# Quick single-run parameter lists.
+#
+# Each top-level entry is ONE simulation.  Change the numbers in an entry,
+# or add a new entry, then run it from the sample directory (v4/):
+#
+#     python3 simulation/run.py quick                  # list the presets
+#     python3 simulation/run.py quick optical-500m     # run one preset
+#     python3 simulation/run.py quick optical-500m distance_m=1000 seed=3
+#
+# key=value arguments after the preset name override its values for that
+# run only; this file is not modified.
+#
+# Keys
+# ----
+# technology      acoustic | optical
+# distance_m      source-to-sink distance (m)
+# water           optical only: pure sea | clear ocean | coastal | turbid harbor
+# packet_bytes    application payload (bytes)
+# period_s        mean packet inter-arrival time (s), Poisson traffic
+# stop_s          traffic stop time (s)
+# seed            RNG stream (1, 2, ...)
+#
+# Optional keys (default in brackets)
+# -----------------------------------
+# note                free text, shown by `run.py quick`
+# n_hops              optical: fixed hop count instead of the planned
+#                     N = ceil(distance_m / working hop of the water class)
+# c                   optical: extinction coefficient (1/m) instead of the
+#                     value of the water class
+# phy_launch_power_w  optical: effective PHY link-budget parameter [0.8];
+#                     not the electrical transmit draw
+# guard_time_s        optical: per-hop TDMA guard time [0.001]
+# depth_m             modem depth (m) [-10]
+
+# --- the headline configuration at 500 m, one seed ----------------------
+
+optical-500m:
+  note: 13-hop pure-sea relay chain, the report's headline link
+  technology: optical
+  distance_m: 500
+  water: pure sea
+  packet_bytes: 125
+  period_s: 10
+  stop_s: 60
+  seed: 1
+
+acoustic-500m:
+  note: the same traffic on the direct acoustic link
+  technology: acoustic
+  distance_m: 500
+  packet_bytes: 125
+  period_s: 10
+  stop_s: 60
+  seed: 1
+
+# --- 1 km, one packet per second (the sweep 3 anchor settings) ----------
+
+optical-1km:
+  note: 25-hop pure-sea relay chain
+  technology: optical
+  distance_m: 1000
+  water: pure sea
+  packet_bytes: 125
+  period_s: 1
+  stop_s: 30
+  seed: 1
+
+acoustic-1km:
+  note: direct acoustic link at the sweep 3 anchor settings
+  technology: acoustic
+  distance_m: 1000
+  packet_bytes: 125
+  period_s: 1
+  stop_s: 30
+  seed: 1
+
+# --- other water and load conditions ------------------------------------
+
+optical-coastal-500m:
+  note: the 500 m chain in coastal water needs 42 hops
+  technology: optical
+  distance_m: 500
+  water: coastal
+  packet_bytes: 125
+  period_s: 10
+  stop_s: 60
+  seed: 1
+
+optical-loaded:
+  note: 50 kbit/s offered, the top of the headline load grid
+  technology: optical
+  distance_m: 500
+  water: pure sea
+  packet_bytes: 125
+  period_s: 0.02
+  stop_s: 20
+  seed: 1
+
+acoustic-loaded:
+  note: 500 bit/s offered, the highest acoustic load with PDR >= 0.95
+  technology: acoustic
+  distance_m: 500
+  packet_bytes: 125
+  period_s: 2
+  stop_s: 60
+  seed: 1
+
+# --- link-budget testing ------------------------------------------------
+
+optical-reach-50m:
+  note: one 50 m hop, the pure-sea range limit; vary phy_launch_power_w or c
+  technology: optical
+  distance_m: 50
+  water: pure sea
+  packet_bytes: 125
+  period_s: 0.5
+  stop_s: 10
+  seed: 1
+  n_hops: 1

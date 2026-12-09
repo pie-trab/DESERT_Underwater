@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scenario builders for the four v4 sweeps."""
+"""Scenario builders for the exploratory simulation sweeps."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ SWEEP1_STOP_S = 60.0
 SWEEP1_PERIOD_S = 5.0
 SWEEP1_REPS = 2
 
-SWEEP2_DISTANCE_M = 1000.0
+SWEEP2_DISTANCE_M = 500.0
 SWEEP2_STOP_S = 20.0
 SWEEP2_RATES_BPS = (
     100.0, 250.0, 500.0, 1000.0, 2000.0, 5000.0,
@@ -36,11 +36,18 @@ SWEEP4_STOP_S = 45.0
 SWEEP4_PERIOD_S = 10.0
 SWEEP4_REPS = 2
 
+# The 1D TCL scenarios give each physical node the IP address `node_id + 1`
+# as a single octet, so no chain can express more than 254 water hops.  This
+# is a scenario construction limit, not a deployment policy: the planner in
+# design.optical_plan is uncapped, and cells beyond this limit are reported
+# in the feasibility table instead of being simulated.
+SCENARIO_MAX_HOPS = 254
+
 
 def _case(sweep: str, technology: str, distance_m: float, n_hops: int,
           hop_m: float, packet_bytes: int, period_s: float, stop_s: float,
           seed: int, water: str, c: float) -> dict:
-    return {
+    case = {
         "sweep": sweep,
         "technology": technology,
         "distance_m": distance_m,
@@ -54,6 +61,10 @@ def _case(sweep: str, technology: str, distance_m: float, n_hops: int,
         "water": water,
         "c": c,
     }
+    if technology == "optical":
+        case["phy_launch_power_w"] = design.OPTICAL["phy_launch_power_w"]
+        case["tx_electrical_w"] = design.OPTICAL["tx_electrical_w"]
+    return case
 
 
 def _acoustic(sweep: str, distance_m: float, packet_bytes: int,
@@ -78,10 +89,9 @@ def sweep1(reps: int = SWEEP1_REPS) -> None:
             cases.append(_acoustic("sweep1", distance, 125,
                                    SWEEP1_PERIOD_S, SWEEP1_STOP_S, seed))
         for water in design.WATER:
-            plan = design.optical_plan(water, distance)
-            if plan is None:
+            n_hops, hop = design.optical_plan(water, distance)
+            if n_hops > SCENARIO_MAX_HOPS:
                 continue
-            n_hops, hop = plan
             for seed in range(1, reps + 1):
                 cases.append(_optical("sweep1", distance, n_hops, hop, water,
                                       125, SWEEP1_PERIOD_S, SWEEP1_STOP_S,
@@ -94,24 +104,16 @@ def sweep1(reps: int = SWEEP1_REPS) -> None:
     feasibility = []
     for water in design.WATER:
         for distance in SWEEP1_DISTANCES:
-            plan = design.optical_plan(water, distance)
-            if plan is None:
-                n_required = max(1, math.ceil(distance / water["d_work_m"]))
-                feasibility.append({
-                    "water": water["name"], "c": water["c"],
-                    "distance_m": distance, "n_hops": n_required,
-                    "hop_m": distance / n_required,
-                    "modems": 2 * n_required,
-                    "feasible": False, "reason": "N > 50 at this c",
-                })
-            else:
-                n_hops, hop = plan
-                feasibility.append({
-                    "water": water["name"], "c": water["c"],
-                    "distance_m": distance, "n_hops": n_hops,
-                    "hop_m": hop, "modems": 2 * n_hops,
-                    "feasible": True, "reason": "",
-                })
+            n_hops, hop = design.optical_plan(water, distance)
+            runnable = n_hops <= SCENARIO_MAX_HOPS
+            feasibility.append({
+                "water": water["name"], "c": water["c"],
+                "distance_m": distance, "n_hops": n_hops,
+                "hop_m": hop, "modems": 2 * n_hops,
+                "feasible": runnable,
+                "reason": ("" if runnable else
+                           "scenario IP limit: N > 254 not expressible"),
+            })
     pd.DataFrame(feasibility).to_csv(
         out / "sweep1_feasibility.csv", index=False)
 
@@ -119,9 +121,7 @@ def sweep1(reps: int = SWEEP1_REPS) -> None:
 def sweep2(reps: int = SWEEP2_REPS) -> None:
     out = core.DATA / "sweep2"
     water = design.WATER_BY_NAME["pure sea"]
-    plan = design.optical_plan(water, SWEEP2_DISTANCE_M)
-    assert plan is not None
-    n_hops, hop = plan
+    n_hops, hop = design.optical_plan(water, SWEEP2_DISTANCE_M)
     cases = []
     for rate in SWEEP2_RATES_BPS:
         period = design.offered_period(125, rate)
@@ -175,9 +175,7 @@ def sweep4(reps: int = SWEEP4_REPS) -> None:
     water = design.WATER_BY_NAME["pure sea"]
     cases = []
     for distance in SWEEP4_DISTANCES:
-        plan = design.optical_plan(water, distance)
-        assert plan is not None
-        n_hops, hop = plan
+        n_hops, hop = design.optical_plan(water, distance)
         for packet in SWEEP4_PACKETS:
             for seed in range(1, reps + 1):
                 cases.append(_acoustic("sweep4", distance, packet,
@@ -191,9 +189,9 @@ def sweep4(reps: int = SWEEP4_REPS) -> None:
     summary.to_csv(out / "sweep4_summary.csv", index=False)
 
 
-def calibrate() -> None:
-    """Measure the one-hop optical reach used to choose d_work."""
-    out = core.DATA / "calibration"
+def calibrate(out_name: str = "calibration_effective") -> None:
+    """Sweep simulated one-hop reach; this is not a field measurement."""
+    out = core.DATA / out_name
     candidates = (1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 17, 20, 22,
                   25, 30, 40, 50, 60, 75, 90, 100)
     cases = []
@@ -211,7 +209,7 @@ def calibrate() -> None:
         dmax = float(block["distance_m"].max()) if not block.empty else 0.0
         rows.append({
             "water": water["name"], "c": water["c"],
-            "dmax_measured_m": dmax,
+            "dmax_simulated_m": dmax,
             "dmax_used_m": water["dmax_m"],
             "d_work_m": water["d_work_m"],
         })
@@ -219,8 +217,13 @@ def calibrate() -> None:
     print(pd.DataFrame(rows).to_string(index=False))
 
 
-def all_sweeps() -> None:
+def calibrate_effective_power() -> None:
+    """Write a fresh effective-power calibration without touching legacy runs."""
     calibrate()
+
+
+def all_sweeps() -> None:
+    calibrate_effective_power()
     sweep1()
     sweep2()
     sweep3()

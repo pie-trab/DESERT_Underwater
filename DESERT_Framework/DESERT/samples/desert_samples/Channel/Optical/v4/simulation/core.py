@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Launch DESERT runs and turn their counters into the v4 metrics."""
+"""Launch DESERT runs and turn their counters into study metrics."""
 
 from __future__ import annotations
 
@@ -17,15 +17,15 @@ import pandas as pd
 import design
 
 SIM_DIR = Path(__file__).resolve().parent
-V4 = SIM_DIR.parent
-DATA = V4 / "data"
+SAMPLE_ROOT = SIM_DIR.parent
+DATA = SAMPLE_ROOT / "data"
 RAW = DATA / "raw"
-FIGURES = V4 / "figures"
+FIGURES = SAMPLE_ROOT / "figures"
 SCENARIOS = SIM_DIR / "scenarios"
 
 
 def find_build() -> Path:
-    for parent in (V4, *V4.parents):
+    for parent in (SAMPLE_ROOT, *SAMPLE_ROOT.parents):
         candidate = parent / "DESERT_buildCopy_LOCAL"
         if (candidate / "bin" / "ns").is_file():
             return candidate
@@ -107,15 +107,21 @@ def _args(case: dict) -> list[str]:
     packet = case["packet_bytes"]
     stop = case["stop_s"]
     seed = case["seed"]
+    # depth is shared by both scenarios; the three optical values below
+    # default to the study constants so existing case builders are unchanged.
+    depth = f"{case.get('depth_m', -10):g}"
     if case["technology"] == "acoustic":
         return [
             "0", f"{period:g}", str(packet), f"{case['distance_m']:g}",
-            "-10", f"{stop:g}", str(seed), "1",
+            depth, f"{stop:g}", str(seed), "1",
         ]
+    launch = case.get("phy_launch_power_w",
+                      design.OPTICAL["phy_launch_power_w"])
     return [
         str(case["n_hops"] - 1), f"{period:g}", str(packet),
-        f"{case['hop_m']:g}", "-10", f"{stop:g}", str(seed), "1",
-        f"{case['c']:g}", f"{design.OPTICAL['tx_power_w']:g}", "0.001",
+        f"{case['hop_m']:g}", depth, f"{stop:g}", str(seed), "1",
+        f"{case['c']:g}",
+        f"{launch:g}", f"{case.get('guard_time_s', 0.001):g}",
     ]
 
 
@@ -143,13 +149,13 @@ def _energy(case: dict, tx_times: list[float], powered_s: float,
         tx_w = design.ACOUSTIC["tx_power_w"]
         rx_w = design.ACOUSTIC["rx_power_w"]
     else:
-        tx_w = design.OPTICAL["tx_power_w"]
+        tx_w = design.OPTICAL["tx_electrical_w"]
         rx_w = design.OPTICAL["rx_power_w"]
     active = sum(tx_times) * tx_w
     idle = sum(max(0.0, powered_s - t) * rx_w for t in tx_times)
     # Every modem is powered for the whole run; a transmitting modem replaces
-    # its receive draw with tx draw during ttx, which is the Ptx ttx +
-    # Prx (T - ttx) convention used in the paper.
+    # its receive/idle electrical draw with TX electrical draw during ttx.
+    # The optical PHY's effective launch-power parameter is not used here.
     total = active + idle
     return {
         "modems": len(tx_times),
@@ -247,6 +253,10 @@ def run_case(case: dict, raw_root: Path) -> dict:
             "frame_s": _float(sim.get("frame_duration_s")),
             "slot_s": _float(sim.get("slot_s")),
             "propagation_s": _float(sim.get("propagation_s")),
+            "effective_phy_launch_power_w": _float(
+                sim.get("phy_launch_power", math.nan)),
+            "tx_electrical_power_w": _float(
+                sim.get("electrical_tx_power_w", math.nan)),
             "powered_s": powered,
             "traffic_s": traffic_s,
             "edge_pdr_mean": (sum(finite_edges) / len(finite_edges)
@@ -254,7 +264,7 @@ def run_case(case: dict, raw_root: Path) -> dict:
             "edge_pdr_min": min(finite_edges) if finite_edges else math.nan,
             "tx_events": (int(round(sum(tx_times) / airtime))
                           if airtime > 0 else 0),
-            "run_dir": str(run_dir.relative_to(V4)),
+            "run_dir": str(run_dir.relative_to(SAMPLE_ROOT)),
             "failed": False,
             "error": "",
             **energy,
@@ -272,7 +282,7 @@ def run_case(case: dict, raw_root: Path) -> dict:
             "delay_p95_s": math.nan,
             "energy_per_bit_j": math.nan,
             "energy_per_bit_uj": math.nan,
-            "run_dir": str(run_dir.relative_to(V4)),
+            "run_dir": str(run_dir.relative_to(SAMPLE_ROOT)),
             "failed": True,
             "error": str(exc),
         }
