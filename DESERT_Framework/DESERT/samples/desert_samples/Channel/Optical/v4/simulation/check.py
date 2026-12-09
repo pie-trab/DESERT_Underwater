@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the v4 dataset and figures."""
+"""Validate the final report campaign, calibration and report-facing figures."""
 
 from __future__ import annotations
 
@@ -11,21 +11,26 @@ import pandas as pd
 
 import core
 import design
+import headline
+import report_figures
 
 RUN_FILES = (
-    "calibration/calibration_runs.csv",
-    "sweep1/sweep1_runs.csv",
-    "sweep2/sweep2_runs.csv",
-    "sweep3/sweep3_runs.csv",
-    "sweep4/sweep4_runs.csv",
+    "calibration_effective/calibration_runs.csv",
+    "headline_load/headline_load_runs.csv",
+    "headline_packet/headline_packet_runs.csv",
 )
 FIGURES = (
-    "01_distance_turbidity.png",
-    "02_hardware_scaling.png",
-    "03_load_energy.png",
-    "04_sway_outage.png",
-    "05_packet_size_latency.png",
-    "06_single_link_loss_pdr.png",
+    "fig_topology_acoustic.png",
+    "fig_topology_optical.png",
+    "fig_load_goodput.png",
+    "fig_load_pdr.png",
+    "fig_load_latency.png",
+    "fig_load_energy.png",
+    "fig_energy_breakdown.png",
+    "fig_packet_mean.png",
+    "fig_packet_p95.png",
+    "fig_deploy_modems.png",
+    "fig_deploy_hop.png",
 )
 
 
@@ -38,10 +43,10 @@ def main() -> None:
     for relative in RUN_FILES:
         path = core.DATA / relative
         if not path.is_file():
-            fail(f"missing {path.relative_to(core.V4)}")
+            fail(f"missing {path.relative_to(core.SAMPLE_ROOT)}")
         frame = pd.read_csv(path)
         if frame.empty:
-            fail(f"empty {path.relative_to(core.V4)}")
+            fail(f"empty {path.relative_to(core.SAMPLE_ROOT)}")
         if int(frame["failed"].sum()) != 0:
             fail(f"{path.name} contains failed runs")
         if not frame["pdr"].between(0.0, 1.0).all():
@@ -53,6 +58,16 @@ def main() -> None:
             fail(f"{path.name}: non-positive energy per bit")
         if (good.delay_p95_s <= 0).any():
             fail(f"{path.name}: non-positive p95 delay")
+        optical_rows = frame[frame.technology == "optical"]
+        if not optical_rows.empty:
+            if "phy_launch_power_w" not in frame or "tx_electrical_w" not in frame:
+                fail(f"{path.name}: optical PHY and electrical powers not recorded")
+            if not optical_rows.phy_launch_power_w.eq(
+                    design.OPTICAL["phy_launch_power_w"]).all():
+                fail(f"{path.name}: effective optical PHY power mismatch")
+            if not optical_rows.tx_electrical_w.eq(
+                    design.OPTICAL["tx_electrical_w"]).all():
+                fail(f"{path.name}: optical electrical TX power mismatch")
         for _, row in frame.iterrows():
             expected_modems = (2 if row.technology == "acoustic"
                                else 2 * int(row.n_hops))
@@ -67,30 +82,72 @@ def main() -> None:
                 fail(f"{path.name}: relay-box count mismatch")
 
     for name in FIGURES:
-        path = core.FIGURES / name
+        path = report_figures.REPORT_FIGURES / name
         if not path.is_file() or path.stat().st_size == 0:
             fail(f"missing figure {name}")
 
-    cal = pd.read_csv(core.DATA / "calibration" / "calibration.csv")
+    cal = pd.read_csv(
+        core.DATA / "calibration_effective" / "calibration.csv")
     for _, row in cal.iterrows():
-        if abs(float(row.dmax_measured_m) - float(row.dmax_used_m)) > 1.0e-9:
-            fail(f"calibration mismatch for {row.water}")
+        if abs(float(row.dmax_simulated_m) - float(row.dmax_used_m)) > 1.0e-9:
+            fail(f"effective-power calibration mismatch for {row.water}")
+    pure_sea = cal[cal.water == "pure sea"]
+    if pure_sea.empty or float(pure_sea.dmax_simulated_m.iloc[0]) != 50.0:
+        fail("effective optical PHY calibration must pass the 50 m pure-sea point")
+    if not math.isclose(design.OPTICAL["phy_launch_power_w"], 0.8):
+        fail("effective PHY link-budget parameter differs from calibrated value")
+    if not math.isclose(design.OPTICAL["tx_electrical_w"], 17.0):
+        fail("electrical transmit draw differs from the documented assumption")
 
-    sweep3 = pd.read_csv(core.DATA / "sweep3" / "sweep3_anchor.csv")
-    optical = sweep3[sweep3.technology == "optical"]
-    if (optical.pdr_mean < 0.999).any():
-        fail("sweep3 optical anchor is not lossless at sigma = 0")
+    load_summary = pd.read_csv(
+        core.DATA / "headline_load" / "headline_load_summary.csv")
+    if set(load_summary.offered_bps) != set(headline.LOAD_RATES_BPS):
+        fail("headline load grid does not match the planned rates")
+    if (load_summary.runs != headline.LOAD_REPS).any():
+        fail("headline load summary does not use 10 seeds per cell")
+    if not load_summary.pdr.between(0.0, 1.0).all():
+        fail("headline load PDR out of range")
+    if load_summary.delay_p95_s_pooled.isna().any():
+        fail("headline load summary has missing pooled p95 delays")
+    if (load_summary.delay_samples < 100).any():
+        fail("headline load summary has too few pooled delay samples")
+    low = load_summary[load_summary.offered_bps == 200.0]
+    if (low.sent_packets < 900).any():
+        fail("headline 200 bit/s cells have fewer than 900 packets")
 
-    single = pd.read_csv(core.DATA / "single_link_summary.csv")
-    if (single.d_work_m > single.dmax_used_m).any():
-        fail("single-link summary: d_work exceeds d_max")
-    if not single.loss_at_dmax_db.between(60.0, 100.0).all():
-        fail("single-link summary: unexpected loss at d_max")
-    if not single.pdr_at_dmax.between(0.95, 1.0).all():
-        fail("single-link summary: d_max is not lossless")
+    thresholds = pd.read_csv(
+        core.DATA / "headline_load" / "load_thresholds.csv")
+    service = thresholds[thresholds.technology.isin(("acoustic", "optical"))]
+    if service.r_pdr95_bps.isna().any():
+        fail("one technology never reaches PDR >= 0.95 in the load grid")
+    crossover = thresholds.loc[
+        thresholds.technology == "energy_crossover", "energy_crossover_bps"]
+    if crossover.empty or not math.isfinite(float(crossover.iloc[0])):
+        fail("no energy crossover found inside the tested load grid")
+
+    packet_summary = pd.read_csv(
+        core.DATA / "headline_packet" / "headline_packet_summary.csv")
+    if set(packet_summary.packet_bytes) != set(headline.PACKET_SIZES_B):
+        fail("headline packet grid does not match the planned sizes")
+    if (packet_summary.runs != headline.PACKET_REPS).any():
+        fail("headline packet summary does not use 5 seeds per cell")
+    if (packet_summary.delay_samples < 200).any():
+        fail("headline packet summary has too few pooled delay samples")
+
+    deployment = pd.read_csv(core.DATA / "deployment" / "deployment.csv")
+    for water in design.WATER:
+        block = deployment[deployment.water == water["name"]]
+        if block.empty:
+            fail(f"missing deployment row for {water['name']}")
+        n_hops, hop_m = design.optical_plan(water, headline.REPORT_DISTANCE_M)
+        if (int(block.n_hops.iloc[0]) != n_hops
+                or abs(float(block.hop_m.iloc[0]) - hop_m) > 1.0e-9
+                or int(block.modems.iloc[0]) != 2 * n_hops):
+            fail(f"deployment plan mismatch for {water['name']}")
 
     print("PASS: runs, hardware counts, energy, latency tails, "
-          "single-link calibration, figures and files are consistent")
+          "single-link calibration, headline campaign, deployment "
+          "feasibility, figures and files are consistent")
 
 
 if __name__ == "__main__":
