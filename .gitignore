@@ -29,6 +29,7 @@ MODEM_log_*
 ***/m4/lt~obsolete.m4
 ***/missing
 ***/*.tr
+tracefile*.txt
 ***/test-driver
 ***/.clang-format
 ***/configure~
