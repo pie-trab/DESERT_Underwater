@@ -720,7 +720,7 @@ proc finish {} {
     }
     puts "=== END ==="
 
-    $sh-trace
+    $ns flush-trace
     close $opt(tracefile)
     close $opt(cltracefile)
 }

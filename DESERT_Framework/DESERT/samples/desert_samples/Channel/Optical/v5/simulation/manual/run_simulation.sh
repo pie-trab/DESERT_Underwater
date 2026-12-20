@@ -40,7 +40,7 @@ A_POISSON_TRAFFIC="1"      # 0=periodic CBR, 1=Poisson CBR
 A_RNGSTREAM="1"            # RNG substream (one per repetition)
 
 # Topology.
-A_DISTANCE="1000"          # m: direct transmitter/receiver range
+A_DISTANCE="250"           # m: direct range (5 x 50 m optical hops, 4 relays)
 A_DEPTH="-10"              # m: common modem depth
 
 # Acoustic physical layer (SubseaPulse SUM-class).

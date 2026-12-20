@@ -35,27 +35,31 @@
 # RUNNING
 # -------
 #   ns acoustic_line.tcl \
-#       n_relays cbr_period packet_size distance depth stop_time \
-#       rngstream poisson_traffic
+#       cbr_period packet_size distance depth stop_time rngstream poisson_traffic \
+#       [key=value ...]
 #
-# n_relays is accepted but ignored (the acoustic path is always one hop).
+# or any number of key=value overrides of the opt() defaults below, as used
+# by run_simulation.sh (unknown keys are rejected):
+#   ns acoustic_line.tcl distance=250 cbr_period=0.5
+#
+# The acoustic path is always a single point-to-point hop: two modems, no
+# relays, and NO-ACK pure ALOHA service.
 #
 
 ################################
 # User-changeable parameters    #
 ################################
 
-# Topology and traffic.
-set opt(nn)                 2         ;# number of acoustic modems
-set opt(sender_id)          0         ;# CBR transmitter
-set opt(receiver_id)        1         ;# CBR receiver
+# Traffic and schedule.
 set opt(starttime)          0.1       ;# s: CBR start time
 set opt(stoptime)           30.0      ;# s: CBR stop time
 set opt(cbr_period)         1.0       ;# s: mean inter-packet time (Poisson)
 set opt(pktsize)            125       ;# byte: application payload
 set opt(poisson_traffic)    1         ;# 0=periodic CBR, 1=Poisson CBR
 set opt(rngstream)          1         ;# RNG substream (one per repetition)
-set opt(distance)           1000.0    ;# m: direct transmitter/receiver range
+
+# Topology.  Fixed point-to-point link: source modem 0 to sink modem 1.
+set opt(distance)           250.0     ;# m: direct transmitter/receiver range
 set opt(depth)              -10.0     ;# m: common modem depth
 
 # Acoustic physical-layer parameters (SubseaPulse SUM-class).
@@ -79,23 +83,15 @@ set opt(shipping)           1         ;# shipping activity used by propagation
 # CSMA/ALOHA parameters (NO-ACK mode, layout of test_uwmodamodem.tcl).
 # The link has one transmitter, so the listen window is a nominal sense
 # period, not a contention spreader: it is kept at one microsecond so
-# the service rate is the PHY serialization rate.  The ACK parameters
-# are printed for completeness but never used in NO_ACK mode (the MAC
-# schedules no ACK timer and no backoff timer without acknowledgements).
-set opt(ack_mode)           0         ;# fixed: NO-ACK pure ALOHA service
-set opt(ack_size)           10        ;# byte: unused in NO-ACK mode
+# the service rate is the PHY serialization rate.  NO-ACK mode has no
+# acknowledgements, retransmissions or backoff, so those MAC parameters
+# are not exposed.
 set opt(hdr_size)           0         ;# byte: MAC header accounted on air
-set opt(max_tx_tries)       1         ;# unused in NO-ACK mode (no retransmissions)
-set opt(alpha)              0.8      ;# unused in NO-ACK mode
-set opt(max_backoff_counter) 4       ;# unused in NO-ACK mode
 set opt(buffer_pkts)        4096      ;# packets buffered by the sender MAC
 set opt(listen_time)        1.0e-6    ;# s: nominal carrier-sense window
-set opt(ack_timeout)        ""        ;# s: unused ("" = derive for the banner)
 set opt(wait_costant)       0.0       ;# s: no fixed margin on the listen window
-set opt(backoff_tuner)      1.0       ;# unused in NO-ACK mode
 
 # Diagnostics and traces.
-set opt(verbose)            1         ;# 1=print the final packet summary
 set opt(debug)              0
 set opt(trace_files)        0         ;# 1=write trace files beside script
 set opt(trace_prefix)       "acoustic_line_csma"
@@ -105,18 +101,70 @@ set opt(maxinterval)        200.0     ;# s: interference history window
 # Optional command-line values  #
 ################################
 
-if {$argc != 8} {
-    puts "Usage: ns acoustic_line.tcl n_relays cbr_period packet_size distance depth stop_time rngstream poisson_traffic"
+# Accepted forms:
+#   1. The legacy positional list:
+#        cbr_period packet_size distance depth stop_time rngstream
+#        poisson_traffic [key=value ...]
+#   2. Any number of key=value pairs, as sent by run_simulation.sh.
+#      Every key must be one of the opt() names defined above; keys that
+#      are not given keep their default value from that block.
+if {$argc == 0} {
+    puts "Usage: ns acoustic_line.tcl cbr_period packet_size distance depth stop_time rngstream poisson_traffic \[key=value ...\]"
+    puts "   or: ns acoustic_line.tcl key=value \[key=value ...\]"
     exit 1
 }
-set opt(n_relays)        [lindex $argv 0]   ;# accepted, ignored (single link)
-set opt(cbr_period)      [lindex $argv 1]
-set opt(pktsize)         [lindex $argv 2]
-set opt(distance)        [lindex $argv 3]
-set opt(depth)           [lindex $argv 4]
-set opt(stoptime)        [lindex $argv 5]
-set opt(rngstream)       [lindex $argv 6]
-set opt(poisson_traffic) [lindex $argv 7]
+if {[string first "=" [lindex $argv 0]] >= 0} {
+    foreach item $argv {
+        set eq [string first "=" $item]
+        if {$eq <= 0} {
+            puts "error: expected key=value, got \"$item\""
+            exit 1
+        }
+        set key   [string range $item 0 [expr {$eq - 1}]]
+        set value [string range $item [expr {$eq + 1}] end]
+        if {![info exists opt($key)]} {
+            puts "error: unknown parameter \"$key\" in \"$item\""
+            puts "       use one of the opt() names defined at the top of this file"
+            exit 1
+        }
+        set opt($key) $value
+    }
+} else {
+    if {$argc < 7} {
+        puts "Usage: ns acoustic_line.tcl cbr_period packet_size distance depth stop_time rngstream poisson_traffic \[key=value ...\]"
+        exit 1
+    }
+    set opt(cbr_period)      [lindex $argv 0]
+    set opt(pktsize)         [lindex $argv 1]
+    set opt(distance)        [lindex $argv 2]
+    set opt(depth)           [lindex $argv 3]
+    set opt(stoptime)        [lindex $argv 4]
+    set opt(rngstream)       [lindex $argv 5]
+    set opt(poisson_traffic) [lindex $argv 6]
+    if {$argc > 7} {
+        foreach item [lrange $argv 7 end] {
+            set eq [string first "=" $item]
+            if {$eq <= 0} {
+                puts "error: expected key=value after the positional list, got \"$item\""
+                exit 1
+            }
+            set key   [string range $item 0 [expr {$eq - 1}]]
+            set value [string range $item [expr {$eq + 1}] end]
+            if {![info exists opt($key)]} {
+                puts "error: unknown parameter \"$key\" in \"$item\""
+                puts "       use one of the opt() names defined at the top of this file"
+                exit 1
+            }
+            set opt($key) $value
+        }
+    }
+}
+
+# Fixed point-to-point topology (not user-overridable: no relays exist in
+# the acoustic scenario).
+set opt(nn)            2
+set opt(sender_id)     0
+set opt(receiver_id)   1
 
 ################################
 # DESERT library loading       #
@@ -173,8 +221,8 @@ Module/UW/CBR set PoissonTraffic_     $opt(poisson_traffic)
 Module/UW/CBR set tracefile_enabler_  1
 Module/UW/CBR set debug_              $opt(debug)
 
-# The MAC timings derive from the complete simulated protocol packet as
-# it is serialized by the PHY, so the header sizes are queried from the
+# The packet airtime derives from the complete simulated protocol packet
+# as it is serialized by the PHY, so the header sizes are queried from the
 # loaded DESERT modules rather than hand-tuned constants.  One throwaway
 # instance per header-bearing class is created for the query; the
 # instances are never connected to a node and never started.
@@ -186,41 +234,26 @@ Module/UW/CBR set debug_              $opt(debug)
 # modules ADD their struct sizes on the way down.  The true on-air
 # packet is therefore pktsize + udp_header + ip_header.
 Module/UW/CSMA_ALOHA set debug_       $opt(debug)
-set probe_cbr [new Module/UW/CBR]
 set probe_udp [new Module/UW/UDP]
 set probe_ip  [new Module/UW/IP]
-set opt(cbr_header_bytes) [$probe_cbr getcbrheadersize]
 set opt(udp_header_bytes) [$probe_udp getudpheadersize]
 set opt(ip_header_bytes)  [$probe_ip  getipheadersize]
-set opt(header_bytes) [expr {$opt(cbr_header_bytes) +
-    $opt(udp_header_bytes) + $opt(ip_header_bytes)}]
 set opt(header_bytes_onair) [expr {$opt(udp_header_bytes) +
     $opt(ip_header_bytes)}]
 set opt(packet_bytes) [expr {$opt(pktsize) + $opt(header_bytes_onair)}]
 
 set opt(airtime) [expr {8.0 * $opt(packet_bytes) / $opt(bitrate)}]
-set opt(ack_airtime) [expr {8.0 * $opt(ack_size) / $opt(bitrate)}]
 set opt(propagation_delay) [expr {$opt(distance) /
     $opt(propagation_speed)}]
-set opt(rtt_estimate) [expr {2.0 * $opt(propagation_delay) +
-    $opt(ack_airtime)}]
-set opt(rtt_mac_estimate) [expr {$opt(airtime) +
-    2.0 * $opt(propagation_delay) + $opt(ack_airtime)}]
-if {$opt(ack_timeout) eq ""} {
-    set opt(ack_timeout) $opt(rtt_mac_estimate)
-}
 
-# CSMA/ALOHA class defaults, read at instance construction.
+# CSMA/ALOHA class defaults, read at instance construction.  NO-ACK mode
+# is fixed below with setNoAckMode; max_tx_tries_ is pinned to one so the
+# MAC performs a single transmission per packet.
 Module/UW/CSMA_ALOHA set HDR_size_            $opt(hdr_size)
-Module/UW/CSMA_ALOHA set ACK_size_            $opt(ack_size)
-Module/UW/CSMA_ALOHA set max_tx_tries_        $opt(max_tx_tries)
+Module/UW/CSMA_ALOHA set max_tx_tries_        1
 Module/UW/CSMA_ALOHA set wait_costant_        $opt(wait_costant)
 Module/UW/CSMA_ALOHA set max_payload_         $opt(pktsize)
-Module/UW/CSMA_ALOHA set ACK_timeout_          $opt(ack_timeout)
-Module/UW/CSMA_ALOHA set alpha_               $opt(alpha)
-Module/UW/CSMA_ALOHA set backoff_tuner_       $opt(backoff_tuner)
 Module/UW/CSMA_ALOHA set buffer_pkts_         $opt(buffer_pkts)
-Module/UW/CSMA_ALOHA set max_backoff_counter_ $opt(max_backoff_counter)
 Module/UW/CSMA_ALOHA set listen_time_         $opt(listen_time)
 
 # Standard underwater acoustic propagation.
@@ -322,20 +355,23 @@ for {set id 0} {$id < $opt(nn)} {incr id} {
     createAcousticNode $id
 }
 
-# The sink writes one line per received payload packet.  The runner uses it
-# for the 95th-percentile end-to-end delay; the CBR summary itself exposes
-# only mean and standard deviation.
+# The sink writes one line per received payload packet.  The report reads
+# it for the delivered throughput; the CBR summary itself exposes only
+# mean and standard deviation.  Remember where this run's trace entries
+# begin, because the CBR module appends to tracefile_sink.txt.
+set opt(sink_trace_offset) 0
+if {[file exists "tracefile_sink.txt"]} {
+    set opt(sink_trace_offset) [file size "tracefile_sink.txt"]
+}
 $cbr($opt(receiver_id),$opt(sender_id)) setLogSuffix "_sink"
 
-puts "EFFECTIVE acoustic: mac_class=[$mac(0) info class] phy_class=[$phy(0) info class] channel_class=[$channel info class] propagation_class=[$propagation info class] bitrate=$opt(bitrate) acquisition_db=$opt(acquisition_db) max_tx_range=$opt(max_tx_range) ack_mode=$opt(ack_mode) listen_time_s=$opt(listen_time)"
-
-# sim_end stops the run only after the last packet has drained: one
-# serialization plus one propagation from stoptime, plus headroom.  A
-# residual MAC queue at that point is saturation behaviour (see the
-# runner), never a silent truncation of the tail.
+# sim_end stops the run only after the last packet has drained: twenty
+# serializations plus one propagation from stoptime, plus headroom.  The
+# wider margin lets the Poisson queue built near capacity drain after the
+# application stops, so a packet still waiting is saturation behaviour,
+# never a silent truncation of the tail.
 set opt(sim_end) [expr {$opt(stoptime) +
-    2.0 * $opt(airtime) + $opt(propagation_delay) + 0.5}]
-puts "CSMA timing: technology=acoustic mac=csma_aloha_noack modems=2 hop_count=1 header_bytes_conceptual=$opt(header_bytes) header_bytes_onair=$opt(header_bytes_onair) packet_bytes=$opt(packet_bytes) airtime_s=$opt(airtime) propagation_s=$opt(propagation_delay) listen_time_s=$opt(listen_time) buffer_pkts=$opt(buffer_pkts)"
+    20.0 * $opt(airtime) + $opt(propagation_delay) + 0.5}]
 
 ################################
 # Addresses, ports and routes  #
@@ -364,67 +400,140 @@ $ns at $opt(starttime) "$cbr($opt(sender_id),$opt(receiver_id)) start"
 $ns at $opt(stoptime)  "$cbr($opt(sender_id),$opt(receiver_id)) stop"
 
 ################################
-# End-of summary block         #
+# Human-readable reporting     #
 ################################
 
-# Machine-readable block parsed by the experiment runner:
-#   sent/received   = CBR counters at the source and the sink application
-#   ftt             = forward trip time statistics at the sink
-#   node stats      = mac_tx  : transmissions handed down to the radio
-#                     mac_rx  : packets received from the radio and kept
-#                               (this modem was the destination)
-#                     up_rx   : packets delivered by the IP layer down to
-#                               the MAC (traffic generated or forwarded)
-#                     q_final : residual packets in the MAC queue at stop
-# A residual q_final indicates saturation, not truncation: the drain
-# margin covers normal traffic conditions.
+# Two-column "label ....... value" line.  The dots keep the values
+# aligned so a run can be scanned quickly.
+proc kv {label value} {
+    set dots [string repeat "." [expr {max(1, 32 - [string length $label])}]]
+    puts "  $label $dots $value"
+}
+
+# Duration with an automatic unit: ns, us, ms or s.
+proc fmt_time {seconds} {
+    if {$seconds < 1.0e-6} {
+        return [format "%.3g ns" [expr {$seconds * 1.0e9}]]
+    } elseif {$seconds < 1.0e-3} {
+        return [format "%.3g us" [expr {$seconds * 1.0e6}]]
+    } elseif {$seconds < 1.0} {
+        return [format "%.4g ms" [expr {$seconds * 1.0e3}]]
+    }
+    return [format "%.4g s" $seconds]
+}
+
+# Bit rate with an automatic unit, followed by the byte-oriented
+# equivalent (1 MB/s = 8 Mbit/s), because link speed is often quoted
+# in MB/s.
+proc fmt_rate {bps} {
+    if {$bps >= 1.0e6} {
+        set rate [format "%.4g Mbit/s" [expr {$bps / 1.0e6}]]
+    } elseif {$bps >= 1.0e3} {
+        set rate [format "%.4g kbit/s" [expr {$bps / 1.0e3}]]
+    } else {
+        set rate [format "%.4g bit/s" $bps]
+    }
+    return [format "%s (%.3g MB/s)" $rate [expr {$bps / 8.0e6}]]
+}
+
+proc fmt_percent {fraction} {
+    return [format "%.1f %%" [expr {100.0 * $fraction}]]
+}
+
+################################
+# End-of-run report            #
+################################
+
+# One compact, human-readable report in the same style as
+# optical_line.tcl.  The acoustic link is a single point-to-point hop in
+# NO-ACK mode, so there are no relay hops, acknowledgements or backoffs to
+# report.
 proc finish {} {
     global ns opt cbr mac
 
     set sent     [$cbr($opt(sender_id),$opt(receiver_id)) getsentpkts]
     set received [$cbr($opt(receiver_id),$opt(sender_id)) getrecvpkts]
+    set delay    [$cbr($opt(receiver_id),$opt(sender_id)) getftt]
+    set delay_sd [$cbr($opt(receiver_id),$opt(sender_id)) getfttstd]
 
-    puts "=== METRICS ==="
-    puts "sim_technology: acoustic"
-    puts "sim_topology: single_hop"
-    puts "sim_mac: csma_aloha_noack"
-    puts "sim_node_count: $opt(nn)"
-    puts "sim_modems: $opt(nn)"
-    puts "sim_hop_count: 1"
-    puts "sim_water_hops: 1"
-    puts "sim_distance_m: $opt(distance)"
-    puts "sim_hop_length_m: $opt(distance)"
-    puts "sim_start_s: $opt(starttime)"
-    puts "sim_stop_s: $opt(stoptime)"
-    puts "sim_end_s: $opt(sim_end)"
-    puts "sim_packet_time_s: $opt(airtime)"
-    puts "sim_airtime_s: $opt(airtime)"
-    puts "sim_propagation_s: $opt(propagation_delay)"
-    puts "sim_ack_mode: $opt(ack_mode)"
-    puts "sim_ack_size_b: $opt(ack_size)"
-    puts "sim_ack_airtime_s: $opt(ack_airtime)"
-    puts "sim_rtt_estimate_s: $opt(rtt_estimate)"
-    puts "sim_rtt_mac_estimate_s: $opt(rtt_mac_estimate)"
-    puts "sim_listen_time_s: $opt(listen_time)"
-    puts "sim_ack_timeout_s: $opt(ack_timeout)"
-    puts "sim_wait_costant_s: $opt(wait_costant)"
-    puts "sim_backoff_tuner: $opt(backoff_tuner)"
-    puts "sim_max_tx_tries: $opt(max_tx_tries)"
-    puts "sim_max_backoff_counter: $opt(max_backoff_counter)"
-    puts "sim_buffer_pkts: $opt(buffer_pkts)"
-    puts "sent_packets: $sent"
-    puts "received_packets: $received"
-    puts "ftt_mean_s: [$cbr($opt(receiver_id),$opt(sender_id)) getftt]"
-    puts "ftt_std_s: [$cbr($opt(receiver_id),$opt(sender_id)) getfttstd]"
-    puts "cbr_thr_bps: [$cbr($opt(receiver_id),$opt(sender_id)) getthr]"
-    puts "node_stats:"
-    for {set id 0} {$id < $opt(nn)} {incr id} {
-        puts "  node $id: mac_tx=[$mac($id) getDataPktsTx] \
-mac_rx=[$mac($id) getDataPktsRx] \
-up_rx=[$mac($id) getUpLayersDataRx] \
-q_final=[$mac($id) getQueueSize]"
+    # Measure delivered throughput over the actual transfer interval:
+    # application start through the final packet's arrival at the sink.
+    # getthr() divides by NOW - first_pkt_recvd_time; NOW here is the
+    # scheduled finish time, which can be far beyond the last delivery.
+    # Read this run's sink trace instead.
+    set last_rx ""
+    set received_bytes 0.0
+    if {[file exists "tracefile_sink.txt"]} {
+        set sink_trace [open "tracefile_sink.txt" r]
+        seek $sink_trace $opt(sink_trace_offset) start
+        while {[gets $sink_trace line] >= 0} {
+            set fields [split $line]
+            if {[llength $fields] < 6} {
+                continue
+            }
+            set rx_time [lindex $fields 0]
+            set pkt_bytes [lindex $fields 5]
+            if {![string is double -strict $rx_time] ||
+                ![string is double -strict $pkt_bytes]} {
+                continue
+            }
+            set last_rx $rx_time
+            set received_bytes [expr {$received_bytes + $pkt_bytes}]
+        }
+        close $sink_trace
+        if {$last_rx ne "" && $last_rx > $opt(starttime)} {
+            set thr [expr {$received_bytes * 8.0 / ($last_rx - $opt(starttime))}]
+        } else {
+            set thr 0.0
+        }
+    } else {
+        set thr [$cbr($opt(receiver_id),$opt(sender_id)) getthr]
     }
-    puts "=== END ==="
+
+    set queued 0
+    for {set id 0} {$id < $opt(nn)} {incr id} {
+        incr queued [$mac($id) getQueueSize]
+    }
+
+    puts ""
+    puts "Results"
+    kv "Packets sent"     "$sent"
+    kv "Packets received" "$received"
+    if {$sent > 0} {
+        kv "Delivery ratio" \
+            [fmt_percent [expr {double($received) / $sent}]]
+    } else {
+        kv "Delivery ratio" "n/a (no packets sent)"
+    }
+    if {$received > 0} {
+        kv "Mean end-to-end delay"    [fmt_time $delay]
+        kv "Delay standard deviation" [fmt_time $delay_sd]
+        kv "Delivered throughput"      [fmt_rate $thr]
+    } else {
+        kv "Mean end-to-end delay"    "n/a (nothing delivered)"
+        kv "Delay standard deviation" "n/a"
+        kv "Delivered throughput"     "0 bit/s (0 MB/s)"
+    }
+    kv "Packets left in queues" "$queued"
+    kv "Simulation ended at"    [format "%.4g s" $opt(sim_end)]
+
+    # Single-hop delivery: the source MAC was handed `fwd` packets by the
+    # IP layer and the sink MAC ACCEPTED `acc`; a gap between the two is
+    # real loss (collision, PHY corruption or a packet still queued).
+    puts ""
+    puts "Per-hop delivery"
+    set fwd [$mac($opt(sender_id)) getUpLayersDataRx]
+    set acc [$mac($opt(receiver_id)) getDataPktsRx]
+    set tx  [$mac($opt(sender_id)) getDataPktsTx]
+    if {$acc < $fwd} {
+        puts [format "  hop 1: %d of %d forwarded packets delivered \
+(%d MAC transmissions)" $acc $fwd $tx]
+    } else {
+        puts "  every hop delivered every forwarded packet"
+    }
+    puts "======================================================"
+    puts "wait_costant: $opt(wait_costant)"
+    puts "listen_time: $opt(listen_time)"
 
     $ns flush-trace
     close $opt(tracefile)

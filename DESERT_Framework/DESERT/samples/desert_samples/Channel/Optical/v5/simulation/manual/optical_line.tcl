@@ -147,7 +147,7 @@ set opt(tx_area)            36e-6         ;# m^2: transmitter aperture area
 # packet airtime and the one-hop propagation delay once the header sizes
 # are known; set them explicitly to override the derivation (e.g. to
 # reproduce the stock acoustic-scale timings; see presets.yaml).
-set opt(ack_mode)           1         ;# 1=CSMA with ACK+backoff, 0=pure ALOHA
+set opt(ack_mode)           0         ;# 1=CSMA with ACK+backoff, 0=pure ALOHA
 set opt(ack_size)           10        ;# byte: MAC acknowledgement size
 set opt(hdr_size)           0         ;# byte: MAC header accounted on air
 set opt(max_tx_tries)       5         ;# attempts per packet before MAC drop
@@ -219,6 +219,7 @@ if {[string first "=" [lindex $argv 0]] >= 0} {
     set opt(poisson_traffic)  [lindex $argv 7]
     set opt(water_c)          [lindex $argv 8]
     set opt(phy_launch_power) [lindex $argv 9]
+    # set opt(wait_costant)       0.00001 
     if {$n_positional >= 11} {
         set opt(ack_mode)     [lindex $argv 10]
     }
@@ -339,7 +340,7 @@ if {$opt(trace_files)} {
 # Module-wide configuration    #
 ################################
 
-# Class-level defaults set before any instance exists; every CBR and
+# Class-level defaults set before any instance exists; evnery CBR and
 # optical PHY created below inherits them.
 Module/UW/CBR set packetSize_         $opt(pktsize)
 Module/UW/CBR set period_             $opt(cbr_period)
@@ -687,6 +688,12 @@ for {set id 0} {$id < $opt(nn)} {incr id} {
 # The sink's CBR writes one line per delivered payload (creation and
 # reception timestamps) to tracefile_sink.txt; the runner computes the
 # per-packet p95 delay from it.
+# Remember where this run's trace entries begin; the CBR module appends
+# to this file, so a previous run in the same directory must be ignored.
+set opt(sink_trace_offset) 0
+if {[file exists "tracefile_sink.txt"]} {
+    set opt(sink_trace_offset) [file size "tracefile_sink.txt"]
+}
 $cbr($opt(receiver_id)) setLogSuffix "_sink"
 
 # Sanity banner: shows which PHY/channel/propagation classes the loaded
@@ -836,7 +843,43 @@ proc finish {} {
     set received [$cbr($opt(receiver_id)) getrecvpkts]
     set delay    [$cbr($opt(receiver_id)) getftt]
     set delay_sd [$cbr($opt(receiver_id)) getfttstd]
-    set thr      [$cbr($opt(receiver_id)) getthr]
+    # Measure delivered throughput over the actual transfer interval:
+    # application start through the final packet's arrival at the sink.
+    # getthr() divides by NOW - first_pkt_recvd_time; NOW here is the
+    # scheduled finish time, which can be far beyond the last delivery
+    # when max_tx_tries is large. Read this run's sink trace instead.
+    set last_rx ""
+    set received_bytes 0.0
+    if {[file exists "tracefile_sink.txt"]} {
+        set sink_trace [open "tracefile_sink.txt" r]
+        seek $sink_trace $opt(sink_trace_offset) start
+        while {[gets $sink_trace line] >= 0} {
+            set fields [split $line]
+            if {[llength $fields] < 6} {
+                continue
+            }
+            set rx_time [lindex $fields 0]
+            set pkt_bytes [lindex $fields 5]
+            if {![string is double -strict $rx_time] ||
+                ![string is double -strict $pkt_bytes]} {
+                continue
+            }
+            set last_rx $rx_time
+            set received_bytes [expr {$received_bytes + $pkt_bytes}]
+        }
+        close $sink_trace
+        if {$last_rx ne "" && $last_rx > $opt(starttime)} {
+            set thr [expr {$received_bytes * 8.0 / ($last_rx - $opt(starttime))}]
+        } else {
+            set thr 0.0
+        }
+    } else {
+        # No sink trace file to read the final arrival time from: fall
+        # back to the CBR module's own delivered-throughput counter
+        # (delivered payload bytes over NOW - first_pkt_recvd_time),
+        # the same quantity the ../scenarios copy reports.
+        set thr [$cbr($opt(receiver_id)) getthr]
+    }
 
     # Chain-wide MAC effort, one pass over every head:
     #   queued    residual MAC queues (empty in a healthy drained run)
@@ -929,7 +972,8 @@ proc finish {} {
         puts "  every hop delivered every forwarded packet"
     }
     puts "======================================================"
-
+    puts "wait_costant: $opt(wait_costant)"
+    puts "listen_time: $opt(listen_time)"
     $ns flush-trace
     close $opt(tracefile)
     close $opt(cltracefile)
